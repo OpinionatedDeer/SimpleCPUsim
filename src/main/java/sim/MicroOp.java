@@ -40,9 +40,10 @@ class FetchNext extends MicroOp {
         Buffer pc = cpu.reg.read(pcReg);
         Buffer data = cpu.memory.read(pc);
 
-        byte b = data.getByte(0);
-
-        cpu.reg.appendToReg(irReg, b);
+        // A memory cell may be wider than one byte (CPU-defined); fetch all of it
+        for (int i = 0; i < data.getSize(); i++) {
+            cpu.reg.appendToReg(irReg, data.getByte(i));
+        }
 
         addOne(pc, 1, cpu.getEndianness());
         cpu.reg.write(pcReg, pc);
@@ -64,7 +65,7 @@ class ClearIR extends MicroOp {
 
 class End extends MicroOp {
     public void execute(CPU cpu) {
-        cpu.stop();
+        cpu.halt();
     }
 }
 

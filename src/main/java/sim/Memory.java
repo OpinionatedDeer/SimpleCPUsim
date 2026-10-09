@@ -29,7 +29,9 @@ public class Memory {
         Buffer data = memory.get(address);
 
         if (data == null) {
-            throw new RuntimeException("Memory read error: no data at given address");
+            // Addresses match by exact bytes, so width matters: [05] != [05 00]
+            throw new RuntimeException("Memory read error: no data at address "
+                    + address.toHexString() + " (" + address.getSize() + "-byte address)");
         }
 
         return new Buffer(data);

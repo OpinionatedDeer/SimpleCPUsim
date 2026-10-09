@@ -104,3 +104,8 @@ task(runFlagTest, dependsOn: 'testClasses', type: JavaExec) {
     mainClass = 'sim.FlagTest'
     classpath = sourceSets.test.runtimeClasspath
 }
+
+task(runLoaderTest, dependsOn: 'testClasses', type: JavaExec) {
+    mainClass = 'sim.LoaderTest'
+    classpath = sourceSets.test.runtimeClasspath
+}

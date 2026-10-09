@@ -44,8 +44,9 @@ public class ControlUnit {
 
         if (cpu == null) throw new IllegalArgumentException("CPU cannot be null");
 
+        // Paused CPUs keep their current state; only a real halt shows HALT
         if (!cpu.isRunning()) {
-            state = CUState.HALT;
+            if (cpu.isHalted()) state = CUState.HALT;
             return;
         }
 
@@ -56,26 +57,28 @@ public class ControlUnit {
             currentOps = microcodeMap.get(ir);
 
             if (currentOps == null) {
-                cpu.stop();
+                cpu.halt();
                 state = CUState.HALT;
-                throw new RuntimeException("CPU FAULT: No microcode for IR size " + ir.getSize());
+                String irStr = ir.getSize() == 0 ? "[] (empty)" : ir.toHexString();
+                throw new RuntimeException("CPU FAULT: No microcode for IR " + irStr);
             }
 
             opIndex = 0;
             instructionDone = false;
-            state = CUState.FETCH;
         }
 
-        state = CUState.EXECUTE;
+        MicroOp op = currentOps.get(opIndex++);
+        state = (op instanceof FetchNext) ? CUState.FETCH : CUState.EXECUTE;
 
         try {
-            MicroOp op = currentOps.get(opIndex++);
             // Flag ops don't advance history, so they can compare against
             // the state before the op that changed the registers.
             if (!(op instanceof FlagOp)) cpu.snapshotPrev();
             op.execute(cpu);
         } catch (Exception e) {
-            cpu.stop();
+            // A fault is a permanent halt: re-running a half-executed
+            // instruction would repeat its side effects.
+            cpu.halt();
             currentOps = null;
             state = CUState.HALT;
             throw new RuntimeException("CPU Hardware Fault: " + e.getMessage(), e);
@@ -86,9 +89,8 @@ public class ControlUnit {
             instructionDone = true;
         }
 
-        if (!cpu.isRunning()) {
+        if (cpu.isHalted()) {
             state = CUState.HALT;
-            return;
         }
     }
 

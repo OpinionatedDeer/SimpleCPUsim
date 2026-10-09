@@ -20,6 +20,8 @@ public class CPU {
     private Endianness endianness;
     private BigInteger iteration;
     private boolean running;
+    // Set by End or a hardware fault; start() cannot resume a halted CPU
+    private boolean halted;
 
     private Runnable onStepComplete;
 
@@ -73,15 +75,27 @@ public class CPU {
     }
 
     public void start() {
+        if (halted) return;
         running = true;
     }
 
+    /** Pause execution; start() resumes. */
     public void stop() {
         running = false;
     }
 
+    /** Stop permanently (End micro-op or hardware fault). */
+    public void halt() {
+        running = false;
+        halted = true;
+    }
+
     public boolean isRunning() {
         return running;
+    }
+
+    public boolean isHalted() {
+        return halted;
     }
 
     public BigInteger getIteration() {
@@ -105,6 +119,7 @@ public class CPU {
         CPU clone = new CPU(this.memory.copy(), this.reg.copy(), this.cu.copy(), this.flags, this.endianness);
         clone.prevReg = this.prevReg != null ? this.prevReg.copy() : null;
         clone.iteration = this.iteration;
+        clone.halted = this.halted;
         clone.running = false; 
         clone.setOnStepComplete(this.onStepComplete);
         return clone;

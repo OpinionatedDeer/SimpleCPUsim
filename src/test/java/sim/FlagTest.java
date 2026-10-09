@@ -1,26 +1,11 @@
 package sim;
 
+import static sim.Check.*;
+
 public class FlagTest {
-
-    private static int failures = 0;
-
-    private static void check(String name, boolean cond) {
-        System.out.println((cond ? "PASS " : "FAIL ") + name);
-        if (!cond) failures++;
-    }
 
     private static boolean eval(String expr, Registers cur, Registers prev) {
         return FlagExprParser.parse(expr).eval(cur, prev, Endianness.LITTLE);
-    }
-
-    private static boolean throwsOn(Runnable r) {
-        try {
-            r.run();
-            return false;
-        } catch (RuntimeException e) {
-            System.out.println("     (expected error: " + e.getMessage() + ")");
-            return true;
-        }
     }
 
     private static Registers regs(int a, int b) {
@@ -172,8 +157,6 @@ public class FlagTest {
         check("copy() keeps prev state", (clone.getPrevRegisters().read("A").getByte(0) & 0xFF) == 0xFF);
         check("copy() prev is independent", clone.getPrevRegisters() != cpu.getPrevRegisters());
 
-        System.out.println("==================");
-        System.out.println(failures == 0 ? "ALL FLAG TESTS PASSED" : failures + " FLAG TEST(S) FAILED");
-        if (failures != 0) System.exit(1);
+        finish("FLAG");
     }
 }

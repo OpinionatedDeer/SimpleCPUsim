@@ -5,9 +5,12 @@ import java.util.Map;
 
 public class Registers {
     private Map<String, Buffer> regs;
+    // Size given at addReg; a register like IR may grow past it via appendToReg
+    private Map<String, Integer> declaredSizes;
 
     public Registers() {
         this.regs = new HashMap<>();
+        this.declaredSizes = new HashMap<>();
     }
 
     public void addReg(String name, int size) {
@@ -22,6 +25,7 @@ public class Registers {
         }
 
         regs.put(name, new Buffer(size));
+        declaredSizes.put(name, size);
     }
 
     public Buffer read(String name) {
@@ -89,19 +93,20 @@ public class Registers {
     public Registers copy() {
         Registers clone = new Registers();
         for (Map.Entry<String, Buffer> entry : this.regs.entrySet()) {
-            clone.addReg(entry.getKey(), entry.getValue().getSize());
-            clone.write(entry.getKey(), entry.getValue());
+            clone.regs.put(entry.getKey(), new Buffer(entry.getValue()));
         }
+        clone.declaredSizes.putAll(this.declaredSizes);
         return clone;
     }
 
+    /** Reset to the declared size, all zero (an IR declared with size 0 becomes empty). */
     public void clearReg(String name) {
         Buffer b = regs.get(name);
         if (b == null) {
             throw new RuntimeException("Register not found: " + name);
         }
 
-        regs.put(name, new Buffer(0));
+        regs.put(name, new Buffer(declaredSizes.get(name)));
     }
 
     public java.util.Set<String> getRegisterNames(){

@@ -1,19 +1,8 @@
 package sim;
 
+import static sim.Check.*;
+
 public class MicroOpTest {
-
-    private static int failures = 0;
-
-    private static void check(String name, boolean cond) {
-        System.out.println((cond ? "PASS " : "FAIL ") + name);
-        if (!cond) failures++;
-    }
-
-    private static Buffer buf(int... bytes) {
-        byte[] data = new byte[bytes.length];
-        for (int i = 0; i < bytes.length; i++) data[i] = (byte) bytes[i];
-        return new Buffer(data);
-    }
 
     private static CPU cpuWith(Endianness e, Buffer a, Buffer b) {
         Registers regs = new Registers();
@@ -64,6 +53,17 @@ public class MicroOpTest {
         check("LE FetchNext reads memory at PC", cpu.reg.read("IR").equals(buf(0x42)));
         check("LE FetchNext PC 00FF -> 0100", cpu.reg.read("PC").equals(buf(0x00, 0x01)));
 
+        // Multi-byte memory cell: whole cell is appended to IR, PC advances by one address
+        Registers wr = new Registers();
+        wr.addReg("PC", 1);
+        wr.addReg("IR", 0);
+        Memory wmem = new Memory();
+        wmem.write(buf(0x00), buf(0x80, 0x50));
+        CPU wcpu = new CPU(wmem, wr, new ControlUnit(), LE);
+        new FetchNext("PC", "IR").execute(wcpu);
+        check("FetchNext appends whole 2-byte cell", wcpu.reg.read("IR").equals(buf(0x80, 0x50)));
+        check("FetchNext advances PC by one address", wcpu.reg.read("PC").equals(buf(0x01)));
+
         // --- Bitwise ops (byte-wise, endianness-independent) ---
         Buffer a = buf(0x0F, 0xF0), b = buf(0x3C, 0x3C);
         check("AndReg", afterOp(new AndReg("A", "B"), LE, a, b).equals(buf(0x0C, 0x30)));
@@ -103,9 +103,7 @@ public class MicroOpTest {
             check("YAML " + names[i], r.read("A").equals(buf(cases[i][1])));
         }
 
-        System.out.println("==================");
-        System.out.println(failures == 0 ? "ALL MICROOP TESTS PASSED" : failures + " MICROOP TEST(S) FAILED");
-        if (failures != 0) System.exit(1);
+        finish("MICROOP");
     }
 
     private static CPU cpuAfterAnd(Buffer a, Buffer b) {

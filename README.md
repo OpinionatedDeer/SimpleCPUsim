@@ -7,7 +7,7 @@ The simulator supports user-defined instruction sets (custom ISA).
 ---
 # Overview/Capabilities :
 
--Arbitrary-sized address space (byte-addressable)
+-Arbitrary-sized address space; memory cell width is defined by the CPU (one or more bytes per address)
 
 -Arbitrary memory size (in bytes)
 
@@ -106,11 +106,21 @@ significant. Register `init` values and memory addresses are written in storage 
 
 | type | fields | effect |
 |---|---|---|
-| `FetchNext` | `pc`, `ir` | append memory[pc] to IR, pc += 1 |
-| `ClearIR` | `ir` | empty the IR |
+| `FetchNext` | `pc`, `ir` | append the whole cell memory[pc] to IR, pc += 1 |
+| `ClearIR` | `ir` | reset to declared size, zeroed (an IR declared `size: 0` becomes empty) |
 | `IncReg` / `DecReg` | `reg` | unsigned +1 / -1 with wrap-around |
 | `AndReg` / `OrReg` / `XorReg` | `r1`, `r2` | `r1 = r1 op r2` (same size required) |
 | `Flag` | `name` | evaluate a flag definition |
-| `End` | | stop the CPU |
+| `End` | | halt the CPU |
+
+Execution notes:
+
+- `End` and hardware faults (bad register, missing memory, no microcode for IR) **halt** the CPU
+  permanently; `start()` will not resume it. Pausing (`stop()`) is separate and resumable.
+- The control unit reports `FETCH` while running a `FetchNext` micro-op, `EXECUTE` for other
+  micro-ops, and `HALT` once halted.
+- Memory addresses match by exact bytes, so the address width must equal the PC width
+  (`[05]` and `[05 00]` are different addresses).
+- Byte values in YAML must be 0..255 (decimal or `0x` hex); out-of-range values are rejected.
 
 
