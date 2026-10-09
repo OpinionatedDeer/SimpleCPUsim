@@ -1,0 +1,6 @@
+# A machine whose instruction register is called INSTR, not IR.
+registers:
+  - name: PC
+    size: 1
+  - name: INSTR
+    size: 0

@@ -9,14 +9,17 @@ Single package `sim` under `src/main/java/sim/`.
 
 ## Commands
 - Build: `./gradlew build` (or `make`)
-- All tests: `make test` (runs every `*Test.java` main class via the `runTest` task)
+- All tests: `make test` (runs every `*Test.java` main class except `CPUGUITest` via the `runTest` task;
+  keeps going after a failing suite and lists the failing ones at the end)
 - One test: `./gradlew runFlagTest` / `make runFlagTest` (each test has a `runXTest` task)
 - UI: `./gradlew run` — loads `registers.yaml`, `flags.yaml` (optional), `microcode.yaml` from the working dir
-- `CPUGUITest` opens a JavaFX window; skip it in headless runs.
+- `CPUGUITest` opens a JavaFX window; it is excluded from `make test` (run it with `runCPUGUITest`).
 
 ## Tests
-- No JUnit. Each test is a class with `main`, using `sim.Check` (`check`, `throwsOn`, `errorOf`, `buf`, `finish`).
-  `finish` exits non-zero on failure. Print `PASS`/`FAIL` lines.
+- No JUnit. Each test is a class with `main`, using `sim.Check` (`check`, `knownBug`, `throwsOn`, `errorOf`,
+  `thrown`, `buf`, `finish`). `finish` exits non-zero on failure. Print `PASS`/`FAIL` lines.
+- Confirmed, unfixed bugs use `knownBug("[Bn] ...", correctBehaviour)`: prints `XFAIL` while the bug exists,
+  `XPASS` (a failure) once fixed — then change it to `check`. Bug ids are in `docs/known-issues.md`.
 - New test class: add a `runXTest` task in `build.gradle` and a target in `Makefile`.
 - YAML fixtures: `src/test/resources/<TestName>/`. Loader error cases use temp files (`LoaderTest`).
 - Test paths are relative to the repo root.

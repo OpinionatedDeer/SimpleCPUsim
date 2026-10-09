@@ -28,12 +28,13 @@ application {
 }
 
 tasks.register('runTest') {
-    description = 'Run all test classes'
+    description = 'Run all test classes except the GUI one; reports every failing suite'
     group = 'verification'
     dependsOn 'testClasses'
     doLast {
         def testClasses = sourceSets.test.allSource.matching {
             include '**/*Test.java'
+            exclude '**/CPUGUITest.java'   // opens a JavaFX window; run it with runCPUGUITest
         }.files.collect { file ->
             def srcRoot = sourceSets.test.java.srcDirs.find { srcDir ->
                 file.toPath().startsWith(srcDir.toPath())
@@ -49,12 +50,18 @@ tasks.register('runTest') {
             logger.warn 'No test classes found!'
         } else {
             logger.lifecycle "Test classes to run:\n${testClasses.collect { "  - $it" }.join('\n')}"
+            def failed = []
             testClasses.each { cls ->
                 logger.lifecycle "--- Running $cls ---"
-                javaexec {
+                def result = javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = cls
+                    ignoreExitValue = true   // keep going so one failing suite doesn't hide the rest
                 }
+                if (result.exitValue != 0) failed << cls
+            }
+            if (!failed.isEmpty()) {
+                throw new GradleException("Failing test classes:\n${failed.collect { "  - $it" }.join('\n')}")
             }
         }
     }
@@ -107,5 +114,15 @@ task(runFlagTest, dependsOn: 'testClasses', type: JavaExec) {
 
 task(runLoaderTest, dependsOn: 'testClasses', type: JavaExec) {
     mainClass = 'sim.LoaderTest'
+    classpath = sourceSets.test.runtimeClasspath
+}
+
+task(runYamlUtilTest, dependsOn: 'testClasses', type: JavaExec) {
+    mainClass = 'sim.YamlUtilTest'
+    classpath = sourceSets.test.runtimeClasspath
+}
+
+task(runE2ETest, dependsOn: 'testClasses', type: JavaExec) {
+    mainClass = 'sim.E2ETest'
     classpath = sourceSets.test.runtimeClasspath
 }

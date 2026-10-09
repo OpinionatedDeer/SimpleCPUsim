@@ -1,0 +1,6 @@
+microcode:
+  []:
+    - {type: FetchNext, pc: PC, ir: INSTR}
+  0xFF:
+    - {type: ClearIR, ir: INSTR}
+    - {type: End}

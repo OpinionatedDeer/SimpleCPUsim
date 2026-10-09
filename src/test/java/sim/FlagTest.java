@@ -1,8 +1,21 @@
 package sim;
 
+import java.io.IOException;
+import java.math.BigInteger;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
 import static sim.Check.*;
 
 public class FlagTest {
+
+    private static final Endianness BIG = Endianness.BIG, LITTLE = Endianness.LITTLE;
 
     private static boolean eval(String expr, Registers cur, Registers prev) {
         return FlagExprParser.parse(expr).eval(cur, prev, Endianness.LITTLE);
@@ -34,7 +47,180 @@ public class FlagTest {
         return cpu.reg.read("F").getByte(0) & 0xFF;
     }
 
-    public static void main(String[] args) {
+    private static Path dir;
+    private static int fileNo = 0;
+
+    private static String yaml(String content) {
+        try {
+            Path p = dir.resolve("flags" + fileNo++ + ".yaml");
+            Files.writeString(p, content);
+            return p.toString();
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /** One flags.yaml list entry targeting F. */
+    private static String entry(String name, String expr, String bit) {
+        return "  - name: " + name + "\n    expr: \"" + expr + "\"\n    target: { reg: F, bit: " + bit + " }\n";
+    }
+
+    /** A(1), F(2), IR(0): what the validation and loader cases run against. */
+    private static Registers vregs() {
+        Registers r = new Registers();
+        r.addReg("A", 1);
+        r.addReg("F", 2);
+        r.addReg("IR", 0);
+        return r;
+    }
+
+    private static String loadError(String content) {
+        String path = yaml(content);
+        return errorOf(() -> FlagLoader.load(path, new Flags(), vregs()));
+    }
+
+    /** Flags targeting F, from (name, expr, bit) triples. */
+    private static Flags flags(Object... t) {
+        Flags fl = new Flags();
+        for (int i = 0; i < t.length; i += 3) {
+            fl.define(new FlagDefinition((String) t[i], (String) t[i + 1], "F", (Integer) t[i + 2]));
+        }
+        return fl;
+    }
+
+    /** Started CPU: PC(1), IR(0), A(1)=a, F(fSize); ops (if any) run for the empty IR. */
+    private static CPU newCpu(int a, int fSize, Flags fl, Endianness e, MicroOp... ops) {
+        Registers r = new Registers();
+        r.addReg("PC", 1);
+        r.addReg("IR", 0);
+        r.addReg("A", 1);
+        r.addReg("F", fSize);
+        r.write("A", buf(a));
+        ControlUnit cu = new ControlUnit();
+        if (ops.length > 0) cu.register(buf(), List.of(ops));
+        CPU c = new CPU(new Memory(), r, cu, fl, e);
+        c.start();
+        return c;
+    }
+
+    private static void steps(CPU c, int n) {
+        for (int i = 0; i < n; i++) c.step();
+    }
+
+    /** Run r on a thread with a fixed 1 MiB stack, so stack-depth cases don't depend on -Xss. */
+    private static Throwable onFixedStack(Runnable r) {
+        Throwable[] out = new Throwable[1];
+        Thread t = new Thread(null, () -> out[0] = thrown(r), "fixed-stack", 1 << 20);
+        t.start();
+        try {
+            t.join();
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+        return out[0];
+    }
+
+    /** Unsigned value of raw register bytes (independent of Buffer.getBit). */
+    private static BigInteger value(byte[] raw, Endianness e) {
+        byte[] msbFirst = new byte[raw.length];
+        for (int i = 0; i < raw.length; i++) msbFirst[i] = raw[e == BIG ? i : raw.length - 1 - i];
+        return new BigInteger(1, msbFirst);
+    }
+
+    // Expression AST for the differential test; Seq is a flat chain applied strictly left to right.
+    private sealed interface Ast permits Lit, Ref, Not, Seq {}
+    private record Lit(boolean v) implements Ast {}
+    private record Ref(String reg, int bit, boolean prev) implements Ast {}
+    private record Not(Ast inner) implements Ast {}
+    private record Seq(List<Ast> terms, String ops) implements Ast {}
+
+    private static final String[] NAMES = {"A", "R2", "prev"};
+
+    private static Ast genSeq(Random r, int depth, Map<String, byte[]> regs) {
+        List<Ast> terms = new ArrayList<>();
+        StringBuilder ops = new StringBuilder();
+        for (int i = 0, n = 1 + r.nextInt(4); i < n; i++) {
+            if (i > 0) ops.append(r.nextBoolean() ? '&' : '|');
+            terms.add(genUnary(r, depth, regs));
+        }
+        return new Seq(terms, ops.toString());
+    }
+
+    private static Ast genUnary(Random r, int depth, Map<String, byte[]> regs) {
+        int c = r.nextInt(20);
+        if (c < 2) return new Lit(r.nextBoolean());
+        if (c < 5 && depth > 0) return new Not(genUnary(r, depth - 1, regs));
+        if (c < 9 && depth > 0) return genSeq(r, depth - 1, regs);
+        String reg = NAMES[r.nextInt(NAMES.length)];
+        return new Ref(reg, r.nextInt(regs.get(reg).length * 8), r.nextBoolean());
+    }
+
+    /** Reference value: strictly left to right, or (prec) with '&' binding tighter than '|'. */
+    private static boolean ref(Ast a, Map<String, byte[]> cur, Map<String, byte[]> prev, Endianness e, boolean prec) {
+        return switch (a) {
+            case Lit l -> l.v();
+            case Ref x -> value((x.prev() ? prev : cur).get(x.reg()), e).testBit(x.bit());
+            case Not n -> !ref(n.inner(), cur, prev, e, prec);
+            case Seq s -> {
+                boolean acc = ref(s.terms().get(0), cur, prev, e, prec), orDone = false;
+                for (int i = 1; i < s.terms().size(); i++) {
+                    boolean v = ref(s.terms().get(i), cur, prev, e, prec);
+                    char op = s.ops().charAt(i - 1);
+                    if (op == '&') acc = acc && v;
+                    else if (!prec) acc = acc || v;
+                    else { orDone |= acc; acc = v; }
+                }
+                yield orDone || acc;
+            }
+        };
+    }
+
+    private static String ws(Random r) {
+        return switch (r.nextInt(8)) {
+            case 0 -> " ";
+            case 1 -> "  ";
+            case 2 -> "\t";
+            case 3 -> "\n";
+            default -> "";
+        };
+    }
+
+    /** Print in operand position: a multi-term Seq needs parens; sometimes add redundant ones. */
+    private static String unary(Ast a, Random r) {
+        String s = print(a, r);
+        if (a instanceof Seq q && q.terms().size() > 1) s = "(" + ws(r) + s + ws(r) + ")";
+        return r.nextInt(8) == 0 ? "(" + ws(r) + s + ws(r) + ")" : s;
+    }
+
+    private static String print(Ast a, Random r) {
+        return switch (a) {
+            case Lit l -> l.v() ? "1" : "0";
+            case Ref x -> (x.prev() ? "prev" + ws(r) + "." + ws(r) : "") + x.reg() + ws(r) + "." + ws(r) + x.bit();
+            case Not n -> "!" + ws(r) + unary(n.inner(), r);
+            case Seq s -> {
+                StringBuilder sb = new StringBuilder(unary(s.terms().get(0), r));
+                for (int i = 1; i < s.terms().size(); i++) {
+                    sb.append(ws(r)).append(s.ops().charAt(i - 1)).append(ws(r)).append(unary(s.terms().get(i), r));
+                }
+                yield sb.toString();
+            }
+        };
+    }
+
+    private static String visible(String s) {
+        return s.replace("\n", "\\n").replace("\t", "\\t");
+    }
+
+    /** eval, or null if it throws (so one bad case doesn't abort the suite). */
+    private static Boolean tryEval(String expr, Registers cur, Registers prev) {
+        try {
+            return eval(expr, cur, prev);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    public static void main(String[] args) throws IOException {
         System.out.println("=== FlagTest ===");
 
         // --- Expression semantics ---
@@ -157,6 +343,364 @@ public class FlagTest {
         check("copy() keeps prev state", (clone.getPrevRegisters().read("A").getByte(0) & 0xFF) == 0xFF);
         check("copy() prev is independent", clone.getPrevRegisters() != cpu.getPrevRegisters());
 
+        dir = Files.createTempDirectory("simflag");
+        differential();
+        prevRegisterName();
+        parseErrors();
+        prevSemantics();
+        targetBits();
+        validation();
+        deepExpressions();
+
         finish("FLAG");
+    }
+
+    private static void differential() {
+        // --- Differential: random expressions vs a strict left-to-right reference ---
+        Random r = new Random(20261009L);
+        int cases = 4000, mismatches = 0, precDiffers = 0;
+        String firstBad = null;
+        for (int it = 0; it < cases; it++) {
+            Endianness e = r.nextBoolean() ? BIG : LITTLE;
+            Map<String, byte[]> cur = new HashMap<>(), prev = new HashMap<>();
+            Registers rc = new Registers(), rp = new Registers();
+            for (String n : NAMES) {
+                int size = 1 + r.nextInt(3);
+                byte[] c = new byte[size], p = new byte[size];
+                r.nextBytes(c);
+                r.nextBytes(p);
+                cur.put(n, c);
+                prev.put(n, p);
+                rc.addReg(n, size);
+                rc.write(n, new Buffer(c));
+                rp.addReg(n, size);
+                rp.write(n, new Buffer(p));
+            }
+            Ast a = genSeq(r, 4, cur);
+            String s = ws(r) + unary(a, r) + ws(r);
+            boolean want = ref(a, cur, prev, e, false), got;
+            try {
+                got = FlagExprParser.parse(s).eval(rc, rp, e);
+            } catch (RuntimeException ex) {
+                got = !want;
+            }
+            if (got != want && mismatches++ == 0) firstBad = visible(s);
+            if (ref(a, cur, prev, e, true) != want) precDiffers++;
+        }
+        if (firstBad != null) System.out.println("     (first mismatch: " + firstBad + ")");
+        // precDiffers guards the generator: it must keep producing cases where precedence matters
+        check(cases + " random expressions (whitespace, extra parens, register 'prev', 1..3 bytes, both endiannesses)"
+                + " match the left-to-right reference (" + precDiffers + " differ if '&' bound tighter)",
+                mismatches == 0 && precDiffers > cases / 100);
+    }
+
+    private static void prevRegisterName() {
+        // --- A register named prev, in every position ---
+        Registers cur = new Registers(), snap = new Registers();
+        cur.addReg("prev", 1);
+        cur.addReg("A", 1);
+        cur.write("prev", buf(0x01));
+        cur.write("A", buf(0x08));
+        snap.addReg("prev", 1);
+        snap.addReg("A", 1);
+        snap.write("prev", buf(0x80));
+        String[][] cases = {
+                {"prev.0", "1"}, {"prev.7", "0"}, {"prev.prev.7", "1"}, {"prev.prev.0", "0"},
+                {"prev . prev . 7", "1"}, {"prev\n.\tprev\n.7", "1"}, {"prev . 0", "1"},
+                {"prev.A.3", "0"}, {"A.3", "1"}, {"!prev.prev.7 | prev.0 & prev.prev.0", "0"},
+        };
+        for (String[] c : cases) {
+            check("register 'prev' (now 01, snapshot 80): " + visible(c[0]) + " == " + c[1],
+                    Boolean.valueOf(c[1].equals("1")).equals(tryEval(c[0], cur, snap)));
+        }
+    }
+
+    private static void parseErrors() {
+        // --- Parse error columns ---
+        String[][] cases = {
+                {"()", "2"}, {"!!", "3"}, {"A.3 A.7", "5"}, {"A..3", "3"}, {"A.3 && A.7", "6"}, {"  (A.1", "7"},
+                {"A.-1", "3"}, {"prev.A", "7"}, {"A.1 ^ B.0", "5"}, {"A.1 &", "6"}, {"1 2", "3"}, {"A.2 | (B.1 & )", "14"},
+                {"prev & A.0", "6"}, {"prev A.0", "6"},
+        };
+        for (String[] c : cases) {
+            String m = errorOf(() -> FlagExprParser.parse(c[0]));
+            check("parse error in '" + c[0] + "' reported at column " + c[1] + " with the expression",
+                    m != null && m.matches("(?s).*column " + c[1] + "\\b.*") && m.contains(c[0]));
+        }
+        check("empty, blank and null expressions rejected", throwsOn(() -> FlagExprParser.parse(""))
+                && throwsOn(() -> FlagExprParser.parse(" \t")) && throwsOn(() -> FlagExprParser.parse(null)));
+
+        for (String s : new String[]{"A.99999999999", "prev.A.2147483648"}) {
+            String m = errorOf(() -> FlagExprParser.parse(s));
+            knownBug("[B17] bit index '" + s + "' beyond int: error names the column and the expression",
+                    m != null && m.contains("column") && m.contains(s));
+        }
+    }
+
+    private static void prevSemantics() {
+        // --- prev before the first step and right after a fetch ---
+        Registers fr = new Registers();
+        fr.addReg("PC", 1);
+        fr.addReg("IR", 0);
+        ControlUnit fcu = new ControlUnit();
+        fcu.register(buf(), List.of(new FetchNext("PC", "IR")));
+        fcu.register(buf(0x10), List.of(new ClearIR("IR")));
+        Memory mem = new Memory();
+        mem.write(buf(0x00), buf(0x10));
+        CPU fc = new CPU(mem, fr, fcu, LITTLE);
+        check("before the first step prev reads the current PC=00", fc.getPrevRegisters().read("PC").equals(buf(0x00)));
+        fc.start();
+        fc.step();
+        Registers p = fc.getPrevRegisters();
+        check("after FetchNext prev has PC=00 and an empty IR (now PC=01, IR=10)",
+                p.read("PC").equals(buf(0x00)) && p.read("IR").getSize() == 0
+                        && fr.read("PC").equals(buf(0x01)) && fr.read("IR").equals(buf(0x10)));
+        fc.step();
+        p = fc.getPrevRegisters();
+        check("after ClearIR prev has the fetched IR=10 and PC=01",
+                p.read("IR").equals(buf(0x10)) && p.read("PC").equals(buf(0x01)));
+
+        // --- prev equals current before the first step, on the CPU and on a copy ---
+        CPU orig = newCpu(0x01, 1, flags("P", "prev.A.0 & A.0", 3), BIG, new FlagOp("P"), new End());
+        CPU early = orig.copy();
+        early.start();
+        orig.step();
+        early.step();
+        check("first op is a Flag: prev.A.0 == A.0 == 1 on the CPU and on a copy taken before any step (F=08)",
+                f(orig) == 0x08 && f(early) == 0x08);
+
+        // --- Flag ops never advance prev ---
+        Flags sc = flags("SET", "1", 1, "COPYPREV", "prev.F.1", 2);
+        CPU first = newCpu(0, 1, sc, LITTLE, new FlagOp("SET"), new FlagOp("COPYPREV"), new End());
+        steps(first, 2);
+        knownBug("[B4] Flag ops before any non-Flag op: SET's write is not visible through prev (F=02)", f(first) == 0x02);
+        CPU later = newCpu(0, 1, sc, LITTLE, new IncReg("A"), new FlagOp("SET"), new FlagOp("COPYPREV"), new End());
+        steps(later, 3);
+        check("after IncReg: SET's write is not visible through prev (F=02)", f(later) == 0x02);
+
+        Flags cf = flags("C_inc", "prev.A.7 & !A.7", 0, "COPY", "prev.F.0", 1);
+        CPU frozen = newCpu(0xFF, 1, cf, LITTLE,
+                new IncReg("A"), new FlagOp("C_inc"), new FlagOp("C_inc"), new FlagOp("COPY"), new End());
+        steps(frozen, 4);
+        check("prev frozen across Flag ops: C_inc twice stays 1, prev.F.0 is the pre-IncReg 0 (F=01)", f(frozen) == 0x01);
+
+        // --- A Flag after ClearIR compares against the state before ClearIR (documented rule) ---
+        CPU right = newCpu(0xFF, 1, cf, LITTLE, new IncReg("A"), new FlagOp("C_inc"), new ClearIR("IR"), new End());
+        CPU late = newCpu(0xFF, 1, cf, LITTLE, new IncReg("A"), new ClearIR("IR"), new FlagOp("C_inc"), new End());
+        steps(right, 2);
+        steps(late, 3);
+        check("IncReg A; Flag C_inc: carry seen (F=01)", f(right) == 0x01);
+        check("IncReg A; ClearIR; Flag C_inc: prev is post-IncReg, no carry (F=00, A=00)",
+                f(late) == 0x00 && late.reg.read("A").equals(buf(0x00)));
+
+        // --- copy() between IncReg and its Flag keeps prev ---
+        CPU src = newCpu(0xFF, 1, cf, LITTLE,
+                new IncReg("A"), new FlagOp("C_inc"), new IncReg("PC"), new IncReg("A"), new End());
+        src.step();
+        CPU copy = src.copy();
+        steps(src, 3);
+        copy.start();
+        copy.step();
+        check("copy taken after IncReg: the copy's Flag still sees the carry (F=01)", f(copy) == 0x01);
+        check("copy keeps prev.A=FF while the original's prev moves on to 00",
+                copy.getPrevRegisters().read("A").equals(buf(0xFF)) && src.getPrevRegisters().read("A").equals(buf(0x00)));
+        check("original finishes with F=01, A=01", f(src) == 0x01 && src.reg.read("A").equals(buf(0x01)));
+    }
+
+    private static void targetBits() {
+        // --- Multi-byte target bits per endianness ---
+        Object[][] cases = {   // endianness, F size, bit, F afterwards (storage order)
+                {BIG, 2, 0, buf(0x00, 0x01)}, {BIG, 2, 8, buf(0x01, 0x00)}, {BIG, 2, 15, buf(0x80, 0x00)},
+                {LITTLE, 2, 0, buf(0x01, 0x00)}, {LITTLE, 2, 8, buf(0x00, 0x01)}, {LITTLE, 2, 15, buf(0x00, 0x80)},
+                {BIG, 3, 12, buf(0x00, 0x10, 0x00)}, {BIG, 3, 16, buf(0x01, 0x00, 0x00)},
+                {LITTLE, 3, 12, buf(0x00, 0x10, 0x00)}, {LITTLE, 3, 23, buf(0x00, 0x00, 0x80)},
+        };
+        for (Object[] c : cases) {
+            int bit = (Integer) c[2];
+            CPU cp = newCpu(0, (Integer) c[1], flags("S", "1", bit), (Endianness) c[0]);
+            cp.flags.evaluate("S", cp);
+            check(c[0] + " " + c[1] + "-byte F, set bit " + bit + " -> " + ((Buffer) c[3]).toHexString(),
+                    cp.reg.read("F").equals(c[3]));
+        }
+
+        // --- Flags.evaluate changes only the target bit ---
+        Random r = new Random(11);
+        int bad = 0, n = 0;
+        for (Endianness e : Endianness.values()) {
+            for (int size = 1; size <= 3; size++) {
+                for (int bit = 0; bit < size * 8; bit++) {
+                    for (String ex : new String[]{"0", "1", "A.5", "!A.5"}) {
+                        byte[] raw = new byte[size];
+                        r.nextBytes(raw);
+                        int a = r.nextInt(256);
+                        CPU cp = newCpu(a, size, flags("X", ex, bit), e);
+                        cp.reg.write("F", new Buffer(raw));
+                        cp.flags.evaluate("X", cp);
+                        boolean a5 = (a & 0x20) != 0;
+                        boolean v = switch (ex) {
+                            case "0" -> false;
+                            case "1" -> true;
+                            case "A.5" -> a5;
+                            default -> !a5;
+                        };
+                        BigInteger want = v ? value(raw, e).setBit(bit) : value(raw, e).clearBit(bit);
+                        n++;
+                        if (!value(cp.reg.read("F").getData(), e).equals(want) || !cp.reg.read("A").equals(buf(a))) bad++;
+                    }
+                }
+            }
+        }
+        check("Flags.evaluate writes only the target bit, operands untouched (" + n + " cases)", bad == 0);
+
+        // --- Flag bit numbering agrees with IncReg/DecReg on random multi-byte values ---
+        Random r2 = new Random(7);
+        int wrong = 0;
+        for (int it = 0; it < 2000; it++) {
+            Endianness e = r2.nextBoolean() ? BIG : LITTLE;
+            int size = 1 + r2.nextInt(4), d = r2.nextBoolean() ? 1 : -1, mode = r2.nextInt(4);
+            byte[] raw = new byte[size];
+            r2.nextBytes(raw);
+            if (mode == 0) Arrays.fill(raw, (byte) (d == 1 ? 0xFF : 0x00));   // carry/borrow through every byte
+            if (mode == 1) raw[e == BIG ? size - 1 : 0] = (byte) (d == 1 ? 0xFE : 0x01);   // low byte stops at FF/00
+            BigInteger want = value(raw, e).add(BigInteger.valueOf(d)).mod(BigInteger.ONE.shiftLeft(8 * size));
+            Buffer b = new Buffer(raw);
+            MicroOp.addOne(b, d, e);
+            for (int k = 0; k < 8 * size; k++) {
+                if (b.getBit(k, e) != want.testBit(k)) {
+                    wrong++;
+                    break;
+                }
+            }
+        }
+        check("getBit(k) after +1/-1 is bit k of (v+-1) mod 2^(8n): 2000 random 1..4-byte values", wrong == 0);
+
+        // --- Self-toggling flag; two flags on one bit (last writer wins) ---
+        CPU tc = newCpu(0, 1, flags("TOG", "!F.0", 0, "ONE", "1", 3, "ZERO", "0", 3), LITTLE);
+        tc.flags.evaluate("TOG", tc);
+        int t1 = f(tc);
+        tc.flags.evaluate("TOG", tc);
+        check("!F.0 -> F.0 toggles: 01 then 00", t1 == 0x01 && f(tc) == 0x00);
+        tc.flags.evaluate("ONE", tc);
+        int one = f(tc);
+        tc.flags.evaluate("ZERO", tc);
+        int zero = f(tc);
+        tc.flags.evaluate("ONE", tc);
+        check("ONE / ZERO / ONE on F.3: last writer wins (08, 00, 08)", one == 0x08 && zero == 0x00 && f(tc) == 0x08);
+        String m = errorOf(() -> tc.flags.evaluate("NOPEQ", tc));
+        check("evaluating an undefined flag names it", m != null && m.contains("NOPEQ"));
+        m = errorOf(() -> tc.flags.define(new FlagDefinition("TOG", "1", "F", 1)));
+        check("define rejects a duplicate name", m != null && m.contains("TOG"));
+    }
+
+    private static void validation() {
+        // --- Validation messages ---
+        Registers vr = vregs();
+        String m = errorOf(() -> new FlagDefinition("TBQ", "1", "F", 16).validate(vr));
+        check("target bit 16 on 2-byte F: names flag, bit, register and bit count",
+                m != null && m.contains("TBQ") && m.contains("bit 16") && m.contains("register F") && m.contains("16 bits"));
+        m = errorOf(() -> new FlagDefinition("OBQ", "A.1 | prev.A.8", "F", 0).validate(vr));
+        check("operand prev.A.8 on 1-byte A: names flag, bit, register and bit count",
+                m != null && m.contains("OBQ") && m.contains("bit 8") && m.contains("register A") && m.contains("8 bits"));
+        m = errorOf(() -> new FlagDefinition("URQ", "A.0 & Nope.0", "F", 0).validate(vr));
+        check("unknown operand register: names flag and register", m != null && m.contains("URQ") && m.contains("Nope"));
+        m = errorOf(() -> new FlagDefinition("UTQ", "1", "Nope", 0).validate(vr));
+        check("unknown target register: names flag and register", m != null && m.contains("UTQ") && m.contains("Nope"));
+        // Whether IR bits should be referenceable is an open design question; only the message is checked
+        m = errorOf(() -> new FlagDefinition("IRQ", "IR.0", "F", 0).validate(vr));
+        check("IR.0 with IR declared size 0: if rejected, says register IR has 0 bits",
+                m == null || (m.contains("IR") && m.contains("0 bits")));
+        m = errorOf(() -> new FlagDefinition("MXQ", "A.2147483647", "F", 0).validate(vr));
+        check("operand bit Integer.MAX_VALUE is a range error", m != null && m.contains("2147483647") && m.contains("8 bits"));
+        m = errorOf(() -> new FlagDefinition("MXQ", "1", "F", Integer.MAX_VALUE).validate(vr));
+        check("target bit Integer.MAX_VALUE is a range error", m != null && m.contains("2147483647") && m.contains("16 bits"));
+        check("negative target bit, empty name, empty target register rejected",
+                throwsOn(() -> new FlagDefinition("X", "1", "F", -1)) && throwsOn(() -> new FlagDefinition("", "1", "F", 0))
+                        && throwsOn(() -> new FlagDefinition("X", "1", "", 0)));
+
+        // --- Validation reaches every operand position ---
+        String[] badRefs = {"Nope.0", "prev.Nope.0", "A.8", "prev.A.8"};
+        String[] spots = {"X", "!X", "(X)", "X & A.0", "A.0 | X", "!(0 | !(X & 1))", "(X | A.1) & 1", "!!(A.0 & 1 | X)"};
+        int missed = 0;
+        for (String bad : badRefs) {
+            for (String spot : spots) {
+                String ex = spot.replace("X", bad);
+                try {
+                    new FlagDefinition("PQ", ex, "F", 0).validate(vr);
+                    System.out.println("     (accepted: " + ex + ")");
+                    missed++;
+                } catch (RuntimeException e) {
+                    if (!String.valueOf(e.getMessage()).contains(bad.contains("Nope") ? "Nope" : "bit 8")) missed++;
+                }
+            }
+        }
+        check("unknown register / out-of-range bit rejected in every operand position ("
+                + badRefs.length * spots.length + " cases)", missed == 0);
+
+        // --- FlagLoader errors name the flag ---
+        m = loadError("flags:\n" + entry("Z", "A.0", "0") + entry("CQ", "A.0 | Nope.0", "1"));
+        check("second flag with unknown register: names flag CQ and register Nope",
+                m != null && m.contains("CQ") && m.contains("Nope"));
+        m = loadError("flags:\n" + entry("DUPQ", "A.0", "0") + entry("DUPQ", "A.1", "1"));
+        check("duplicate flag name in a file rejected",
+                m != null && m.contains("DUPQ") && m.toLowerCase().matches("(?s).*(already|duplicate).*"));
+        m = loadError("flags:\n" + entry("NEGQ", "A.0", "-1"));
+        check("target bit -1 rejected with flag name",
+                m != null && m.contains("NEGQ") && (m.contains("negative") || m.contains("-1")));
+        m = loadError("flags:\n" + entry("STRQ", "A.0", "x"));
+        check("non-numeric target bit rejected with flag name", m != null && m.contains("STRQ") && m.contains("bit"));
+        m = loadError("flags:\n" + entry("COLQ", "A.1 &", "0"));
+        check("expression error through the loader: flag name and column", m != null && m.contains("COLQ") && m.contains("column 6"));
+        m = loadError("flags:\n" + entry("BIGQ", "1", "16"));
+        check("target bit 16 on 2-byte F rejected at load", m != null && m.contains("BIGQ") && m.contains("16 bits"));
+
+        Flags oct = new Flags();
+        String octPath = yaml("flags:\n" + entry("OCT", "A.0", "010"));
+        Throwable t = thrown(() -> FlagLoader.load(octPath, oct, vregs()));
+        knownBug("[B9] target bit 010 is not silently octal 8 (rejected, or bit 10)",
+                t != null || oct.get("OCT").getTargetBit() == 10);
+    }
+
+    private static void deepExpressions() {
+        // --- Long and deeply nested expressions ---
+        Registers none = new Registers();
+        check("50 nested parens around 51 '!' parse and evaluate (!0 -> 1)",
+                eval("(".repeat(50) + "!".repeat(51) + "0" + ")".repeat(50), none, none));
+
+        String chain = "0" + "|0".repeat(99_998) + "|A.0";   // 100000 terms
+        String parens = "(".repeat(50_000) + "A.0" + ")".repeat(50_000);
+        Throwable t = onFixedStack(() -> FlagExprParser.parse(chain));
+        check("100000-term '|' chain: parsing does not overflow the stack", t == null || t instanceof RuntimeException);
+        t = onFixedStack(() -> FlagExprParser.parse(parens));
+        knownBug("[B18] parse of 50000 nested parens: a RuntimeException or a result, not StackOverflowError",
+                t == null || t instanceof RuntimeException);
+        t = onFixedStack(() -> FlagExprParser.parse("!".repeat(100_000) + "A.0"));
+        knownBug("[B18] parse of 100000 '!': a RuntimeException or a result, not StackOverflowError",
+                t == null || t instanceof RuntimeException);
+        String deepPath = yaml("flags:\n" + entry("DEEP", parens, "0"));
+        t = onFixedStack(() -> FlagLoader.load(deepPath, new Flags(), vregs()));
+        knownBug("[B18] FlagLoader, 50000 nested parens: a RuntimeException or a load, not StackOverflowError",
+                t == null || t instanceof RuntimeException);
+        String chainPath = yaml("flags:\n" + entry("CHAIN", chain, "0"));
+        t = onFixedStack(() -> FlagLoader.load(chainPath, new Flags(), vregs()));
+        knownBug("[B18] FlagLoader, 100000-term chain (validate): a RuntimeException or a load, not StackOverflowError",
+                t == null || t instanceof RuntimeException);
+
+        // --- [B2] an Error inside a Flag op must not leave the CPU running ---
+        // The tree the parser builds for the 100000-term chain, attached directly so that neither
+        // validate() (B18) nor a parser limit added to fix B18 keeps it from reaching the CPU
+        FlagExpr head = new ConstExpr(false);
+        for (int i = 2; i < 100_000; i++) head = new BinaryExpr('|', head, new ConstExpr(false));
+        FlagExpr tree = new BinaryExpr('|', head, new BitRef("A", 0, false));
+        Flags lf = new Flags();
+        lf.define(new FlagDefinition("LONG", "A.0", "F", 0) {
+            @Override
+            public FlagExpr getExpr() { return tree; }
+        });
+        CPU lc = newCpu(0x01, 1, lf, LITTLE, new FlagOp("LONG"), new IncReg("PC"), new End());
+        Throwable err = onFixedStack(lc::step);
+        boolean halted = lc.isHalted() && lc.cu.getState() == CUState.HALT;
+        onFixedStack(lc::step);   // with the bug this runs IncReg PC, silently skipping the failed Flag
+        knownBug("[B2] 100000-term flag chain in a CPU step: flag computed (F=01), or CPU halted and does not skip ahead",
+                (err == null && f(lc) == 0x01) || (halted && lc.reg.read("PC").equals(buf(0x00))));
     }
 }
