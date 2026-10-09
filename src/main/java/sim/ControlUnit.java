@@ -70,6 +70,9 @@ public class ControlUnit {
 
         try {
             MicroOp op = currentOps.get(opIndex++);
+            // Flag ops don't advance history, so they can compare against
+            // the state before the op that changed the registers.
+            if (!(op instanceof FlagOp)) cpu.snapshotPrev();
             op.execute(cpu);
         } catch (Exception e) {
             cpu.stop();

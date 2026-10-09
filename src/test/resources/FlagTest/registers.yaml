@@ -1,0 +1,13 @@
+registers:
+  - name: PC
+    size: 1
+
+  - name: IR
+    size: 0
+
+  - name: A
+    size: 1
+    init: [0xFF]
+
+  - name: F
+    size: 1

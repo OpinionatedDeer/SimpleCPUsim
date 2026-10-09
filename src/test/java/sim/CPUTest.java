@@ -93,6 +93,12 @@ public class CPUTest {
         System.out.println("INC -> +1");
         System.out.println("Final A should reflect 3");
 
+        // LITTLE endian: value 3 is stored as [03, 00]
+        Buffer a = regs.read("A");
+        boolean ok = a.equals(new Buffer(new byte[]{0x03, 0x00}));
+        System.out.println((ok ? "PASS" : "FAIL") + " final A == 3 (LITTLE: 03 00)");
+
         System.out.println("==============================");
+        if (!ok) System.exit(1);
     }
 }

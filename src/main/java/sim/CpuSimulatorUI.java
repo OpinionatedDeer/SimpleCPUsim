@@ -96,7 +96,10 @@ public class CpuSimulatorUI extends Application {
             cpu = new CPU(memory, registers, cu, Endianness.LITTLE);
             try {
                 RegisterLoader.loadRegistersFromYaml("registers.yaml", registers);
-                MicroCodeLoader.load("microcode.yaml", cu);
+                if (java.nio.file.Files.exists(java.nio.file.Paths.get("flags.yaml"))) {
+                    FlagLoader.load("flags.yaml", cpu.flags, registers);
+                }
+                MicroCodeLoader.load("microcode.yaml", cu, cpu.flags);
             } catch (Exception e) {
                 System.err.println("Load Error: " + e.getMessage());
             }
@@ -384,11 +387,15 @@ public class CpuSimulatorUI extends Application {
         if (b == null || b.getSize() == 0) return "[]";
         switch (displayMode) {
             case 0: return b.toHexString();
-            case 1: 
-                int val = 0;
+            case 1:
+                // Unsigned value, most significant byte first per CPU endianness
                 byte[] data = b.getData();
-                for (int i=0; i<data.length; i++) val = (val << 8) | (data[i] & 0xFF);
-                return String.valueOf(val);
+                java.math.BigInteger val = java.math.BigInteger.ZERO;
+                for (int k = 0; k < data.length; k++) {
+                    int i = cpu.getEndianness() == Endianness.BIG ? k : data.length - 1 - k;
+                    val = val.shiftLeft(8).or(java.math.BigInteger.valueOf(data[i] & 0xFF));
+                }
+                return val.toString();
             case 2: return b.toBinString();
             default: return b.toHexString();
         }

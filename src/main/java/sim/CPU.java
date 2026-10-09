@@ -12,6 +12,10 @@ public class CPU {
     public Registers reg;
     public Memory memory;
     public ControlUnit cu;
+    public Flags flags;
+
+    // Register state before the most recent non-flag micro-op ("prev" in flag expressions)
+    private Registers prevReg;
 
     private Endianness endianness;
     private BigInteger iteration;
@@ -20,13 +24,18 @@ public class CPU {
     private Runnable onStepComplete;
 
     public CPU(Memory memory, Registers reg, ControlUnit cu, Endianness endianness) {
-        if (memory == null || reg == null || cu == null || endianness == null) {
+        this(memory, reg, cu, new Flags(), endianness);
+    }
+
+    public CPU(Memory memory, Registers reg, ControlUnit cu, Flags flags, Endianness endianness) {
+        if (memory == null || reg == null || cu == null || flags == null || endianness == null) {
             throw new IllegalArgumentException("CPU components cannot be null");
         }
 
         this.memory = memory;
         this.reg = reg;
         this.cu = cu;
+        this.flags = flags;
         this.endianness = endianness;
 
         this.iteration = BigInteger.ZERO;
@@ -83,8 +92,18 @@ public class CPU {
         return endianness;
     }
 
+    public void snapshotPrev() {
+        prevReg = reg.copy();
+    }
+
+    /** Previous register state; equals the current state before the first step. */
+    public Registers getPrevRegisters() {
+        return prevReg != null ? prevReg : reg;
+    }
+
     public CPU copy() {
-        CPU clone = new CPU(this.memory.copy(), this.reg.copy(), this.cu.copy(), this.endianness);
+        CPU clone = new CPU(this.memory.copy(), this.reg.copy(), this.cu.copy(), this.flags, this.endianness);
+        clone.prevReg = this.prevReg != null ? this.prevReg.copy() : null;
         clone.iteration = this.iteration;
         clone.running = false; 
         clone.setOnStepComplete(this.onStepComplete);

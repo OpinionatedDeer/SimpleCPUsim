@@ -54,6 +54,32 @@ public class Buffer {
         return data[index];
     }
 
+    /** Bit 0 is the least significant bit; which byte holds it depends on endianness. */
+    public boolean getBit(int bit, Endianness e) {
+        int byteIdx = bitToByteIndex(bit, e);
+        return (data[byteIdx] & (1 << (bit % 8))) != 0;
+    }
+
+    public void setBit(int bit, boolean value, Endianness e) {
+        int byteIdx = bitToByteIndex(bit, e);
+        int mask = 1 << (bit % 8);
+        if (value) {
+            data[byteIdx] = (byte) (data[byteIdx] | mask);
+        } else {
+            data[byteIdx] = (byte) (data[byteIdx] & ~mask);
+        }
+    }
+
+    private int bitToByteIndex(int bit, Endianness e) {
+        if (e == null) {
+            throw new IllegalArgumentException("Endianness cannot be null");
+        }
+        if (bit < 0 || bit >= data.length * 8) {
+            throw new IndexOutOfBoundsException("Bit index out of bounds: " + bit);
+        }
+        return e == Endianness.BIG ? data.length - 1 - bit / 8 : bit / 8;
+    }
+
     public void setZero() {
         Arrays.fill(data, (byte) 0);
     }

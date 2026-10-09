@@ -30,7 +30,7 @@ It does not implement any fix cpu. Instead, it provides a deterministic executio
 - CPU architecture is fully user-defined
 ---
 
-#Images 
+#Images
 
 <img width="274" height="540" alt="image" src="https://github.com/user-attachments/assets/9bdae66b-d4d3-4d87-8711-a7c87c1e75e3" />
 
@@ -45,32 +45,72 @@ NOTE: The image for GUI was done as example for college evaluation and it is not
 ---
 TODO/WIP
 
-- [] Implement flags definition
+- [X] Implement flags definition
 
-- [] Implement flags
+- [X] Implement flags
 
-- [] Implement a working GUI
+- ~~[] Implement a working GUI~~
 
-- [] Make it useable on other computers with minimal setup
+- [X] Make it useable on other computers with minimal setup
 
 ---
-# Planned for flags
+# Flags
 
-Flags are going to be designed to be user-defined boolean expressions over CPU state, including:
+Flags are user-defined boolean expressions over register bits. Each definition writes its result
+to one bit of a register, and is evaluated only when microcode asks for it.
 
-Current CPU state
-Previous CPU state (1-step history)
+```yaml
+# flags.yaml
+flags:
+  - name: Z_inc
+    expr: "!(A.0 | A.1 | A.2 | A.3 | A.4 | A.5 | A.6 | A.7)"
+    target: { reg: F, bit: 6 }
+  - name: C_inc
+    expr: "prev.A.7 & !A.7"
+    target: { reg: F, bit: 0 }
+```
 
-Flag evaluation is:
+```yaml
+# microcode.yaml
+  [0x80, 0x50]:
+    - type: IncReg
+      reg: A
+    - type: Flag
+      name: Z_inc
+    - type: Flag
+      name: C_inc
+```
 
--Explicitly controlled by microcode
+Expression rules:
 
--Triggered only when requested
+- Operands: `REG.BIT` (current value), `prev.REG.BIT` (previous value), constants `0` / `1`
+- Operators: `!` (prefix NOT), `&`, `|`, and parentheses for grouping. Whitespace is optional.
+- `&` and `|` are evaluated **strictly left to right with no precedence**: `1 | 0 & 0` is `0`.
+- Bit 0 is the least significant bit. Which byte holds it follows the CPU endianness
+  (`BIG`: last byte, `LITTLE`: first byte).
+- Operands are read-only; only the target bit changes.
+- Several definitions may target the same bit (e.g. separate Z rules for INC and DEC).
 
--Fully user-defined per flag
+`prev` is the register state before the most recent **non-flag** micro-op. `Flag` micro-ops do not
+advance it, so a flag placed after `IncReg` can compare against the value before the increment.
 
-Multiple definitions or update rules can exist for the same flag
+Registers must be loaded before flags (`FlagLoader.load(path, flags, registers)`), which validates
+every register and bit index. Pass the same `Flags` to `MicroCodeLoader.load(path, cu, flags)` to catch
+undefined flag names at load time. The UI loads `flags.yaml` if it exists.
 
-Microcode decides when evaluation occurs
+Endianness applies consistently: `IncReg`, `DecReg`, the PC increment in `FetchNext`, flag bit
+numbering and the UI's DEC display all treat the last byte (`BIG`) or first byte (`LITTLE`) as least
+significant. Register `init` values and memory addresses are written in storage order.
+
+# Micro-ops
+
+| type | fields | effect |
+|---|---|---|
+| `FetchNext` | `pc`, `ir` | append memory[pc] to IR, pc += 1 |
+| `ClearIR` | `ir` | empty the IR |
+| `IncReg` / `DecReg` | `reg` | unsigned +1 / -1 with wrap-around |
+| `AndReg` / `OrReg` / `XorReg` | `r1`, `r2` | `r1 = r1 op r2` (same size required) |
+| `Flag` | `name` | evaluate a flag definition |
+| `End` | | stop the CPU |
 
 

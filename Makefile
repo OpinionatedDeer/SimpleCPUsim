@@ -1,6 +1,6 @@
 .PHONY: all run run-ui test clean test-all \
         runBufferTest runMemoryTest runRegistersTest runYamlTest \
-        runMicroOpTest runControlUnitTest runCPUTest runCPUGUITest
+        runMicroOpTest runControlUnitTest runCPUTest runCPUGUITest runFlagTest
 
 GRADLE := ./gradlew
 
@@ -41,6 +41,9 @@ runCPUTest:
 
 runCPUGUITest:
 	$(GRADLE) runCPUGUITest
+
+runFlagTest:
+	$(GRADLE) runFlagTest
 
 clean:
 	$(GRADLE) clean

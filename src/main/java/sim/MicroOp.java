@@ -2,6 +2,24 @@ package sim;
 
 public abstract class MicroOp {
     public abstract void execute(CPU cpu);
+
+    /**
+     * Add +1 or -1 to buf as an unsigned integer, propagating carry/borrow
+     * from the least significant byte (last byte for BIG, first for LITTLE).
+     * Wraps around on overflow/underflow.
+     */
+    static void addOne(Buffer buf, int delta, Endianness e) {
+        if (delta != 1 && delta != -1) {
+            throw new IllegalArgumentException("delta must be +1 or -1");
+        }
+        int size = buf.getSize();
+        for (int k = 0; k < size; k++) {
+            int i = e == Endianness.BIG ? size - 1 - k : k;
+            int val = (buf.getByte(i) & 0xFF) + delta;
+            buf.setByte((byte) val, i);
+            if (val >= 0 && val <= 0xFF) break;
+        }
+    }
 }
 
 class FetchNext extends MicroOp {
@@ -26,16 +44,8 @@ class FetchNext extends MicroOp {
 
         cpu.reg.appendToReg(irReg, b);
 
-        incrementBuffer(pc);
+        addOne(pc, 1, cpu.getEndianness());
         cpu.reg.write(pcReg, pc);
-    }
-
-    private void incrementBuffer(Buffer buf) {
-        for (int i = buf.getSize() - 1; i >= 0; i--) {
-            int val = (buf.getByte(i) & 0xFF) + 1;
-            buf.setByte((byte) val, i);
-            if (val <= 0xFF) break;
-        }
     }
 }
 
@@ -58,6 +68,21 @@ class End extends MicroOp {
     }
 }
 
+class FlagOp extends MicroOp {
+    private String name;
+
+    public FlagOp(String name) {
+        if (name == null) throw new IllegalArgumentException("Flag name null");
+        this.name = name;
+    }
+
+    public String getName() { return name; }
+
+    public void execute(CPU cpu) {
+        cpu.flags.evaluate(name, cpu);
+    }
+}
+
 class IncReg extends MicroOp {
     private String reg;
 
@@ -68,16 +93,8 @@ class IncReg extends MicroOp {
 
     public void execute(CPU cpu) {
         Buffer b = cpu.reg.read(reg);
-        increment(b);
+        addOne(b, 1, cpu.getEndianness());
         cpu.reg.write(reg, b);
-    }
-
-    private void increment(Buffer buf) {
-        for (int i = buf.getSize() - 1; i >= 0; i--) {
-            int val = (buf.getByte(i) & 0xFF) + 1;
-            buf.setByte((byte) val, i);
-            if (val <= 0xFF) break;
-        }
     }
 }
 
@@ -91,16 +108,8 @@ class DecReg extends MicroOp {
 
     public void execute(CPU cpu) {
         Buffer b = cpu.reg.read(reg);
-        decrement(b);
+        addOne(b, -1, cpu.getEndianness());
         cpu.reg.write(reg, b);
-    }
-
-    private void decrement(Buffer buf) {
-        for (int i = buf.getSize() - 1; i >= 0; i--) {
-            int val = (buf.getByte(i) & 0xFF) - 1;
-            buf.setByte((byte) val, i);
-            if (val >= 0) break;
-        }
     }
 }
 

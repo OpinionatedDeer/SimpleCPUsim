@@ -1,0 +1,39 @@
+microcode:
+
+  []:
+    - type: FetchNext
+      pc: PC
+      ir: IR
+
+  0x80:
+    - type: FetchNext
+      pc: PC
+      ir: IR
+
+  # INC A, update Z and C
+  [0x80, 0x50]:
+    - type: IncReg
+      reg: A
+    - type: Flag
+      name: Z_inc
+    - type: Flag
+      name: C_inc
+    - type: ClearIR
+      ir: IR
+
+  # DEC A, update Z and C
+  [0x80, 0x51]:
+    - type: DecReg
+      reg: A
+    - type: Flag
+      name: Z_dec
+    - type: Flag
+      name: C_dec
+    - type: ClearIR
+      ir: IR
+
+  # HALT
+  0xFF:
+    - type: ClearIR
+      ir: IR
+    - type: End

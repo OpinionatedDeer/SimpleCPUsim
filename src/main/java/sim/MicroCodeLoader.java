@@ -10,6 +10,11 @@ import java.util.*;
 public class MicroCodeLoader {
 
     public static void load(String filePath, ControlUnit cu) {
+        load(filePath, cu, null);
+    }
+
+    /** If flags is non-null, every Flag micro-op must name a defined flag. */
+    public static void load(String filePath, ControlUnit cu, Flags flags) {
         if (filePath == null || cu == null) {
             throw new IllegalArgumentException("File path and ControlUnit cannot be null");
         }
@@ -86,6 +91,35 @@ public class MicroCodeLoader {
                             microOps.add(new ClearIR(
                                     (String) opMap.get("ir")
                             ));
+                            break;
+
+                        case "AndReg":
+                            microOps.add(new AndReg(
+                                    (String) opMap.get("r1"),
+                                    (String) opMap.get("r2")
+                            ));
+                            break;
+
+                        case "OrReg":
+                            microOps.add(new OrReg(
+                                    (String) opMap.get("r1"),
+                                    (String) opMap.get("r2")
+                            ));
+                            break;
+
+                        case "XorReg":
+                            microOps.add(new XorReg(
+                                    (String) opMap.get("r1"),
+                                    (String) opMap.get("r2")
+                            ));
+                            break;
+
+                        case "Flag":
+                            String flagName = (String) opMap.get("name");
+                            if (flags != null && !flags.has(flagName)) {
+                                throw new RuntimeException("Flag not defined: " + flagName);
+                            }
+                            microOps.add(new FlagOp(flagName));
                             break;
 
                         case "End":
