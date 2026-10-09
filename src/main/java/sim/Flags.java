@@ -12,6 +12,8 @@ import java.util.*;
  *   operand := '0' | '1' | REG '.' BIT | 'prev' '.' REG '.' BIT
  *
  * "prev" reads the register state before the most recent non-flag micro-op.
+ * Parentheses nest at most 256 levels deep; chains of operators and runs of
+ * '!' may be any length.
  */
 public class Flags {
 
@@ -96,7 +98,7 @@ class FlagDefinition {
             if (!regs.getRegisterNames().contains(ref.reg)) {
                 throw new RuntimeException("Flag " + name + ": register not found: " + ref.reg);
             }
-            int bits = regs.read(ref.reg).getSize() * 8;
+            long bits = regs.read(ref.reg).getSize() * 8L;   // long: size * 8 can't overflow
             if (ref.bit >= bits) {
                 throw new RuntimeException("Flag " + name + ": bit " + ref.bit
                         + " out of range for register " + ref.reg + " (" + bits + " bits)");
@@ -108,7 +110,20 @@ class FlagDefinition {
 abstract class FlagExpr {
     abstract boolean eval(Registers cur, Registers prev, Endianness e);
 
-    void collectRefs(List<BitRef> out) {}
+    /** Direct sub-expressions, left to right. */
+    List<FlagExpr> children() { return List.of(); }
+
+    /** Add every bit reference, left to right. Iterative, so no expression is too deep for it. */
+    void collectRefs(List<BitRef> out) {
+        Deque<FlagExpr> todo = new ArrayDeque<>();
+        todo.push(this);
+        while (!todo.isEmpty()) {
+            FlagExpr x = todo.pop();
+            if (x instanceof BitRef ref) out.add(ref);
+            List<FlagExpr> kids = x.children();
+            for (int i = kids.size() - 1; i >= 0; i--) todo.push(kids.get(i));
+        }
+    }
 }
 
 class ConstExpr extends FlagExpr {
@@ -136,10 +151,6 @@ class BitRef extends FlagExpr {
         Registers src = prev ? prevRegs : cur;
         return src.read(reg).getBit(bit, e);
     }
-
-    void collectRefs(List<BitRef> out) {
-        out.add(this);
-    }
 }
 
 class NotExpr extends FlagExpr {
@@ -151,30 +162,54 @@ class NotExpr extends FlagExpr {
         return !inner.eval(cur, prev, e);
     }
 
-    void collectRefs(List<BitRef> out) {
-        inner.collectRefs(out);
-    }
+    List<FlagExpr> children() { return List.of(inner); }
 }
 
-class BinaryExpr extends FlagExpr {
-    private final char op;
-    private final FlagExpr left, right;
+/**
+ * An operator chain t0 op t1 op t2 ... as one flat node: '&' and '|' applied
+ * strictly left to right, in a loop, so a long chain can't overflow the stack.
+ */
+class ChainExpr extends FlagExpr {
+    private final List<FlagExpr> terms;
+    private final String ops;   // ops.charAt(i) combines the result so far with terms.get(i + 1)
 
-    BinaryExpr(char op, FlagExpr left, FlagExpr right) {
-        this.op = op;
-        this.left = left;
-        this.right = right;
+    ChainExpr(List<FlagExpr> terms, String ops) {
+        if (terms.size() != ops.length() + 1) {
+            throw new IllegalArgumentException("Chain of " + terms.size() + " terms needs "
+                    + (terms.size() - 1) + " operators, got " + ops.length());
+        }
+        this.terms = List.copyOf(terms);
+        this.ops = ops;
     }
 
     boolean eval(Registers cur, Registers prev, Endianness e) {
-        boolean l = left.eval(cur, prev, e);
-        boolean r = right.eval(cur, prev, e);
-        return op == '&' ? (l & r) : (l | r);
+        // A chain whose first term is itself a chain ("(a & b) | c", or one built pair by pair
+        // with BinaryExpr) just continues it: walk down those first terms iteratively, then
+        // apply each level's remaining terms from the innermost chain out.
+        Deque<ChainExpr> outer = new ArrayDeque<>();
+        ChainExpr c = this;
+        while (c.terms.get(0) instanceof ChainExpr first) {
+            outer.push(c);
+            c = first;
+        }
+        boolean acc = c.terms.get(0).eval(cur, prev, e);
+        while (true) {
+            for (int i = 1; i < c.terms.size(); i++) {
+                boolean v = c.terms.get(i).eval(cur, prev, e);
+                acc = c.ops.charAt(i - 1) == '&' ? (acc & v) : (acc | v);
+            }
+            if (outer.isEmpty()) return acc;
+            c = outer.pop();
+        }
     }
 
-    void collectRefs(List<BitRef> out) {
-        left.collectRefs(out);
-        right.collectRefs(out);
+    List<FlagExpr> children() { return terms; }
+}
+
+/** Two operands joined by '&' or '|'. Left-nested pairs evaluate iteratively; right-nested ones recurse. */
+class BinaryExpr extends ChainExpr {
+    BinaryExpr(char op, FlagExpr left, FlagExpr right) {
+        super(List.of(left, right), String.valueOf(op));
     }
 }
 
@@ -194,9 +229,13 @@ class FlagExprParser {
         }
     }
 
+    /** Deepest parenthesis nesting accepted; bounds parser and evaluator recursion. */
+    private static final int MAX_DEPTH = 256;
+
     private final String src;
     private final List<Token> tokens;
     private int idx = 0;
+    private int depth = 0;   // parentheses currently open
 
     private FlagExprParser(String src) {
         this.src = src;
@@ -216,24 +255,41 @@ class FlagExprParser {
     }
 
     private FlagExpr parseExpr() {
-        FlagExpr left = parseUnary();
+        FlagExpr first = parseUnary();
+        if (peek().kind != Kind.AND && peek().kind != Kind.OR) return first;
+
+        // The whole chain becomes one flat node, however long
+        List<FlagExpr> terms = new ArrayList<>();
+        StringBuilder ops = new StringBuilder();
+        terms.add(first);
         while (peek().kind == Kind.AND || peek().kind == Kind.OR) {
-            char op = next().kind == Kind.AND ? '&' : '|';
-            left = new BinaryExpr(op, left, parseUnary());
+            ops.append(next().kind == Kind.AND ? '&' : '|');
+            terms.add(parseUnary());
         }
-        return left;
+        return new ChainExpr(terms, ops.toString());
     }
 
     private FlagExpr parseUnary() {
         Token t = peek();
         switch (t.kind) {
             case NOT:
-                next();
-                return new NotExpr(parseUnary());
+                // A run of '!' collapses to one NotExpr, or to none for an even count
+                boolean negate = false;
+                while (peek().kind == Kind.NOT) {
+                    next();
+                    negate = !negate;
+                }
+                FlagExpr operand = parseUnary();   // starts with no '!', so this recurses once
+                return negate ? new NotExpr(operand) : operand;
             case LPAREN:
+                if (depth == MAX_DEPTH) {
+                    throw error(t, "Expression nested too deeply (max " + MAX_DEPTH + " levels)");
+                }
                 next();
+                depth++;
                 FlagExpr inner = parseExpr();
                 expect(Kind.RPAREN, "')'");
+                depth--;
                 return inner;
             case NUMBER:
                 next();
@@ -261,7 +317,13 @@ class FlagExprParser {
 
         expect(Kind.DOT, "'.' after register " + reg);
         Token bitTok = expect(Kind.NUMBER, "bit index after " + reg + ".");
-        return new BitRef(reg, Integer.parseInt(bitTok.text), prev);
+        int bit;
+        try {
+            bit = Integer.parseInt(bitTok.text);
+        } catch (NumberFormatException e) {   // only digits, so it is beyond int range
+            throw error(bitTok, "Bit index too large: " + bitTok.text);
+        }
+        return new BitRef(reg, bit, prev);
     }
 
     private Token peek() { return peek(0); }

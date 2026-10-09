@@ -312,43 +312,112 @@ public class CPUTest {
         check("undo snapshots don't drift while the original keeps running", drifted == 0);
         check("each replayed snapshot (paused every 7 steps) ends with the same outcome and state", diverged == 0);
 
-        // --- known bugs ---
+        // --- missing instruction register: a fault that halts before any micro-op ---
         ControlUnit nirCu = new ControlUnit();
         nirCu.register(buf(), List.of(new IncReg("A")));
         CPU nir = new CPU(new Memory(), regs("PC:1 A:1"), nirCu, LE);
+        int[] nirCalls = {0};
+        nir.setOnStepComplete(() -> nirCalls[0]++);
         nir.start();
         Throwable nirErr = thrown(nir::step);
-        check("step() on a CPU without an IR register throws, naming IR",
-                nirErr instanceof RuntimeException && String.valueOf(nirErr.getMessage()).contains("IR")
-                && nir.reg.read("A").equals(buf(0x00)));
-        knownBug("[B1] a missing IR register faults and halts the CPU",
-                nir.isHalted() && !nir.isRunning() && nir.cu.getState() == CUState.HALT);
+        String nirMsg = nirErr instanceof RuntimeException ? String.valueOf(nirErr.getMessage()) : "";
+        check("step() without an IR register throws a fault: instruction register IR not found",
+                nirMsg.contains("instruction register IR") && nirMsg.contains("not found"));
+        check("... and halts: not running, CU state HALT, no micro-op run, step not counted, no callback",
+                nir.isHalted() && !nir.isRunning() && nir.cu.getState() == CUState.HALT
+                && nir.reg.read("A").equals(buf(0x00)) && it(nir) == 0 && nirCalls[0] == 0);
+        String nirHalted = dump(nir);
+        check("... later run() and step() return silently and change nothing",
+                thrown(nir::run) == null && thrown(nir::step) == null && dump(nir).equals(nirHalted));
 
+        // --- an Error inside a micro-op halts like a fault and is rethrown as is ---
         ControlUnit ecu = new ControlUnit();
+        StackOverflowError[] raised = {null};
         MicroOp boom = new MicroOp() {
-            public void execute(CPU c) { throw new StackOverflowError("synthetic"); }
+            public void execute(CPU c) { throw raised[0] = new StackOverflowError("synthetic"); }
         };
         ecu.register(buf(), FETCH);
         ecu.register(buf(0x01), List.of(new IncReg("A"), boom, new IncReg("A"), new ClearIR("IR")));
         CPU err = new CPU(mem(0x01), regs("PC:1 IR:0 A:1"), ecu, LE);
-        check("run(): a micro-op throwing an Error fails loudly", thrown(err::run) != null);
-        thrown(err::step);
-        knownBug("[B2] an Error inside a micro-op halts the CPU like a fault (the next step doesn't skip past it)",
-                err.isHalted() && !err.isRunning() && err.cu.getState() == CUState.HALT
-                && err.reg.read("A").equals(buf(0x01)));
+        Throwable errThrown = thrown(err::run);
+        check("run(): an Error from a micro-op is rethrown as the same instance, not wrapped",
+                errThrown != null && errThrown == raised[0]);
+        check("... and halts: not running, CU state HALT, no current micro-op, A incremented once, IR kept",
+                err.isHalted() && !err.isRunning() && err.cu.getState() == CUState.HALT && err.cu.getCurrentOp() == null
+                && err.reg.read("A").equals(buf(0x01)) && err.reg.read("IR").equals(buf(0x01)));
+        String errHalted = dump(err);
+        check("... the next step() and run() don't skip past the failed micro-op: no throw, no change",
+                thrown(err::step) == null && thrown(err::run) == null && dump(err).equals(errHalted));
 
+        // --- external halt() shows HALT at once ---
         CPU ext = yamlCpu(LE, PROGRAM);
         ext.start();
         ext.step();
-        ext.step();
+        ext.step();   // [80 50] fetched, its IncReg not yet run
         ext.halt();
+        check("external halt() mid-instruction sets CU state HALT immediately, without another step",
+                ext.cu.getState() == CUState.HALT && ext.isHalted() && !ext.isRunning());
         ext.step();
         ext.run();
         ext.start();
-        check("external halt(): step(), run() and start() don't resume or change anything",
+        check("external halt(): step(), run() and start() don't resume or change anything; CU stays HALT",
                 ext.isHalted() && !ext.isRunning() && it(ext) == 2 && ext.reg.read("IR").equals(buf(0x80, 0x50))
-                && ext.reg.read("A").equals(buf(0x01, 0x00)));
-        knownBug("[B3] after an external halt() and step(), the CU reports HALT", ext.cu.getState() == CUState.HALT);
+                && ext.reg.read("A").equals(buf(0x01, 0x00)) && ext.cu.getState() == CUState.HALT);
+        CPU idleHalt = yamlCpu(LE, PROGRAM), pausedHalt = yamlCpu(LE, PROGRAM);
+        idleHalt.halt();
+        pausedHalt.start();
+        pausedHalt.step();
+        pausedHalt.stop();
+        pausedHalt.halt();
+        CPU haltCopy = pausedHalt.copy();
+        check("halt() on a never-started or a paused CPU also shows HALT at once, and copy() keeps it",
+                idleHalt.cu.getState() == CUState.HALT && pausedHalt.cu.getState() == CUState.HALT
+                && haltCopy.cu.getState() == CUState.HALT && haltCopy.isHalted());
+
+        // --- configurable instruction register ---
+        CPU named = yamlCpu(LE, PROGRAM);
+        check("instruction register defaults to IR", named.getInstructionRegister().equals("IR"));
+        check("setInstructionRegister(null) and (\"\") are rejected and leave IR",
+                throwsOn(() -> named.setInstructionRegister(null)) && throwsOn(() -> named.setInstructionRegister(""))
+                && named.getInstructionRegister().equals("IR"));
+        named.setInstructionRegister("INS");
+        check("... and leave a non-default name (INS) unchanged",
+                named.getInstructionRegister().equals("INS")
+                && throwsOn(() -> named.setInstructionRegister(null)) && throwsOn(() -> named.setInstructionRegister(""))
+                && named.getInstructionRegister().equals("INS"));
+        for (Endianness e : List.of(LE, BE)) {
+            CPU irRun = yamlCpu(e, PROGRAM);
+            irRun.run();
+            CPU ins = insCpu(e);
+            ins.setInstructionRegister("INS");
+            String out = drive(ins, Integer.MAX_VALUE);
+            check(e + ": a machine fetching into INS runs to End after setInstructionRegister(\"INS\"), same final state as with IR",
+                    out.equals("halted") && ins.isHalted() && asIR(ins).equals(dump(irRun)));
+        }
+        CPU insWhole = insCpu(LE);
+        insWhole.setInstructionRegister("INS");
+        String insEnd = drive(insWhole, Integer.MAX_VALUE);
+        int insMismatches = 0;
+        for (int k = 0; k <= it(insWhole); k++) {
+            CPU a = insCpu(LE);
+            a.setInstructionRegister("INS");
+            a.start();
+            for (int i = 0; i < k; i++) thrown(a::step);
+            CPU b = a.copy();
+            boolean ok = b.getInstructionRegister().equals("INS") && dump(b).equals(dump(a));
+            ok &= drive(b, Integer.MAX_VALUE).equals("halted") && dump(b).equals(dump(insWhole));
+            if (!ok) {
+                insMismatches++;
+                System.out.println("     (INS mismatch for copy after " + k + " steps)");
+            }
+        }
+        check("INS machine: copy() after each step (0.." + it(insWhole) + ") keeps INS and replays to the same final state",
+                insEnd.equals("halted") && insMismatches == 0 && it(insWhole) == 19);
+        CPU unset = insCpu(LE);
+        String unsetMsg = errorOf(unset::run);
+        check("INS machine without setInstructionRegister halts on its first step with a fault naming IR",
+                unsetMsg != null && unsetMsg.contains("instruction register IR") && unset.isHalted()
+                && unset.cu.getState() == CUState.HALT && it(unset) == 0 && unset.reg.read("PC").equals(buf(0x00)));
 
         finish("CPU");
     }
@@ -380,6 +449,26 @@ public class CPUTest {
 
     static CPU flagCpu() {
         return new CPU(mem(FLAG_PROGRAM), flagRegs.copy(), flagCu.copy(), flags, LE);
+    }
+
+    /** CPUTest/microcode.yaml and registers.yaml with the instruction register named INS; PROGRAM in memory. */
+    static CPU insCpu(Endianness e) {
+        List<MicroOp> fetch = List.of(new FetchNext("PC", "INS"));
+        ControlUnit c = new ControlUnit();
+        c.register(buf(), fetch);
+        c.register(buf(0x80), fetch);
+        c.register(buf(0x80, 0x50), List.of(new IncReg("A"), new ClearIR("INS")));
+        c.register(buf(0x80, 0x51), List.of(new DecReg("A"), new ClearIR("INS")));
+        c.register(buf(0xFF), List.of(new ClearIR("INS"), new End()));
+        Registers r = regs("PC:1 INS:0 A:2 B:2");
+        r.write("A", buf(0x01, 0x00));
+        r.write("B", buf(0x03, 0x00));
+        return new CPU(mem(PROGRAM), r, c, e);
+    }
+
+    /** dump() with INS reported as IR (both sort between B and PC), to compare with the IR machine. */
+    static String asIR(CPU c) {
+        return dump(c).replace("INS=", "IR=");
     }
 
     /** Everything observable except isRunning, in a stable order (register/memory maps are unordered). */

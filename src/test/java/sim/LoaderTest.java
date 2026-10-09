@@ -84,11 +84,6 @@ public class LoaderTest {
         return true;
     }
 
-    /** m names instruction 0x07 in decimal or any hex spelling, so it survives a fix of [B15]. */
-    private static boolean namesOp7(String m) {
-        return m != null && m.matches("(?is).*instruction\\W*(0x)?0*7(?![0-9a-f]).*");
-    }
-
     public static void main(String[] args) throws IOException {
         System.out.println("=== LoaderTest ===");
         dir = Files.createTempDirectory("simloader");
@@ -101,7 +96,7 @@ public class LoaderTest {
 
         String m;
         m = regError("registers:\n  - name: A\n    size: \"2\"\n");
-        check("string size rejected with register name", m != null && m.contains("register A") && m.contains("'size'"));
+        check("quoted size \"2\" rejected as a non-integer with register name", has(m, "register A", "'size'", "integer"));
 
         m = regError("registers:\n  - name: A\n    size: 1\n    init: [0x1FF]\n");
         check("init 0x1FF out of range", m != null && m.contains("out of range"));
@@ -118,7 +113,7 @@ public class LoaderTest {
         // --- Microcode ---
         m = mcError("microcode:\n  0x01:\n    - type: IncReg\n");
         check("missing field names instruction, op and field",
-                m != null && m.contains("instruction 1") && m.contains("micro-op #1") && m.contains("'reg'"));
+                m != null && m.contains("instruction 01H") && m.contains("micro-op #1") && m.contains("'reg'"));
 
         m = mcError("microcode:\n  0x100:\n    - type: End\n");
         check("opcode 0x100 out of range", m != null && m.contains("out of range"));
@@ -137,6 +132,8 @@ public class LoaderTest {
         microcodeShape();
         microcodeDispatch();
         flagLoader();
+        integerFormats();
+        duplicatesAndMerges();
         allLoaders();
 
         finish("LOADER");
@@ -153,12 +150,16 @@ public class LoaderTest {
         check("quoted \"010\" init is decimal 10", quoted.read("A").equals(buf(10, 10)));
 
         Registers octInit = regsOrNull("oct_init.yaml", "registers:\n  - name: A\n    size: 1\n    init: [010]\n");
-        knownBug("[B9] unquoted init 010 is not octal (throws or 10)",
-                octInit == null || octInit.read("A").equals(buf(10)));
+        check("unquoted init 010 is decimal 10", octInit != null && octInit.read("A").equals(buf(10)));
 
         Registers octSize = regsOrNull("oct_size.yaml", "registers:\n  - name: A\n    size: 010\n");
-        knownBug("[B9] unquoted size 010 is not octal (throws or 10 bytes)",
-                octSize == null || octSize.read("A").getSize() == 10);
+        check("unquoted size 010 is decimal 10 bytes", octSize != null && octSize.read("A").getSize() == 10);
+
+        Registers hexSize = regsOrNull("hex_size.yaml",
+                "registers:\n  - {name: A, size: 0xFF}\n  - {name: B, size: 0xAb}\n  - {name: C, size: 3, init: [0xFF, 0xAb, 0xaB]}\n");
+        check("unquoted 0xFF / mixed-case 0xAb work as size (255 / 171) and init bytes",
+                hexSize != null && hexSize.read("A").getSize() == 255 && hexSize.read("B").getSize() == 171
+                        && hexSize.read("C").equals(buf(0xFF, 0xAB, 0xAB)));
 
         check("size 0 with init [] loads an empty register",
                 regs("empty_init.yaml", "registers:\n  - name: IR\n    size: 0\n    init: []\n").read("IR").getSize() == 0);
@@ -208,13 +209,19 @@ public class LoaderTest {
         check("empty 'registers' list rejected", has(regError("registers: []\n"), "No registers defined"));
 
         m = regError("registers:\n  - name: PC\n    size: 1\n  - name: A\n    size: -1\n");
-        check("negative size rejected", m != null);
-        knownBug("[B11] negative size error names register A", has(m, "register A"));
+        check("negative size rejected naming register A and the size", has(m, "register A", "-1"));
 
         String huge = yaml("huge_size.yaml", "registers:\n  - name: A\n    size: 2147483647\n");
         Throwable t = thrown(() -> RegisterLoader.loadRegistersFromYaml(huge, new Registers()));
-        knownBug("[B12] size 2147483647 is a RuntimeException naming register A",
-                t instanceof RuntimeException && has(t.getMessage(), "register A"));
+        check("size 2147483647 is a RuntimeException naming register A, the size and the 1 MiB limit",
+                t instanceof RuntimeException && has(t.getMessage(), "register A", "2147483647", "1048576"));
+
+        Registers max = regsOrNull("max_size.yaml", "registers:\n  - name: A\n    size: 1048576\n");
+        check("size 1048576 (Registers.MAX_SIZE) loads",
+                Registers.MAX_SIZE == 1048576 && max != null && max.read("A").getSize() == Registers.MAX_SIZE);
+        check("size 1048577 rejected naming the register, the size and the limit",
+                has(regError("registers:\n  - name: PC\n    size: 1\n  - name: BIG\n    size: 1048577\n"),
+                        "register BIG", "1048577", "1048576"));
     }
 
     private static void microcodeShape() {
@@ -225,13 +232,13 @@ public class LoaderTest {
                 has(mcError("microcode:\n"), "must be a map") && has(mcError("microcode: []\n"), "must be a map"));
 
         m = mcError("microcode:\n  0x07: End\n");
-        check("scalar op list rejected with instruction", namesOp7(m) && has(m, "micro-ops must be a list"));
+        check("scalar op list rejected with instruction", has(m, "instruction 07H", "micro-ops must be a list"));
         m = mcError("microcode:\n  0x07:\n");
-        check("null op list rejected with instruction", namesOp7(m) && has(m, "must be a list"));
+        check("null op list rejected with instruction", has(m, "instruction 07H", "must be a list"));
         m = mcError("microcode:\n  0x07: []\n");
-        check("empty op list rejected with instruction", namesOp7(m) && has(m, "empty micro-op list"));
+        check("empty op list rejected with instruction", has(m, "instruction 07H", "empty micro-op list"));
         m = mcError("microcode:\n  0x07:\n    - End\n");
-        check("scalar op entry rejected with micro-op #1", namesOp7(m) && has(m, "micro-op #1", "invalid micro-op entry format"));
+        check("scalar op entry rejected with micro-op #1", has(m, "instruction 07H", "micro-op #1", "invalid micro-op entry format"));
 
         check("null opcode key rejected", has(mcError("microcode:\n  ~:\n    - type: End\n"), "key", "null"));
         check("byte out of range inside a list key rejected",
@@ -246,13 +253,19 @@ public class LoaderTest {
                 StringBuilder y = new StringBuilder("microcode:\n  0x07:\n    - type: End\n    - type: " + op[0] + "\n");
                 for (int f = 1; f < op.length; f++) if (f != drop) y.append("      ").append(op[f]).append(": A\n");
                 m = mcError(y.toString());
-                named &= namesOp7(m) && has(m, "micro-op #2", "(" + op[0] + ")", "'" + op[drop] + "'");
+                named &= has(m, "instruction 07H", "micro-op #2", "(" + op[0] + ")", "'" + op[drop] + "'");
             }
             check(op[0] + ": each missing field names instruction, micro-op #2, type and field", named);
         }
 
         m = mcError("microcode:\n  [0x80, 0x50]:\n    - type: IncReg\n");
-        knownBug("[B15] instruction context is not printed as decimal [128, 80]", m != null && !m.contains("[128, 80]"));
+        check("instruction context is hex: [0x80, 0x50] is 8050H", has(m, "instruction 8050H", "micro-op #1") && !m.contains("[128, 80]"));
+        check("empty key context is instruction [] (empty)",
+                has(mcError("microcode:\n  []:\n    - type: IncReg\n"), "instruction [] (empty)", "micro-op #1", "'reg'"));
+
+        m = mcError("microcode:\n  0x80:\n    - type: End\n    - {type: FetchNext, pc: PC, ir: PC}\n");
+        check("FetchNext with pc == ir rejected at load with instruction 80H and micro-op #2",
+                has(m, "Microcode load failed", "instruction 80H", "micro-op #2", "(FetchNext)", "PC"));
     }
 
     private static void microcodeDispatch() {
@@ -296,17 +309,35 @@ public class LoaderTest {
         ControlUnit octCu = new ControlUnit();
         String octMc = yaml("oct_mc.yaml", "microcode:\n  010:\n    - {type: IncReg, reg: A}\n");
         boolean octThrew = thrown(() -> MicroCodeLoader.load(octMc, octCu)) != null;
-        knownBug("[B9] unquoted opcode key 010 is not octal (throws or IR 0A dispatches)",
-                octThrew || stepWithIR(octCu, 10).reg.read("A").equals(buf(0x01)));
+        check("unquoted opcode key 010 is decimal: IR 0A dispatches, IR 08 does not",
+                !octThrew && stepWithIR(octCu, 10).reg.read("A").equals(buf(0x01))
+                        && stepWithIR(octCu, 8).reg.read("A").equals(buf(0x00)));
+        check("unquoted opcode key 010 is named instruction 0AH",
+                has(mcError("microcode:\n  010:\n    - type: Bogus\n"), "instruction 0AH", "unknown micro-op"));
 
-        knownBug("[B10] opcode 0x01 and [0x01] both defined is rejected",
-                mcError("microcode:\n  0x01:\n    - {type: IncReg, reg: A}\n  [0x01]:\n    - {type: DecReg, reg: A}\n") != null);
-        knownBug("[B10] opcode 1 and 0x01 both defined is rejected",
-                mcError("microcode:\n  1:\n    - {type: IncReg, reg: A}\n  0x01:\n    - {type: DecReg, reg: A}\n") != null);
-        knownBug("[B10] repeated opcode key is rejected",
-                mcError("microcode:\n  0x01:\n    - {type: IncReg, reg: A}\n  0x01:\n    - {type: DecReg, reg: A}\n") != null);
-        knownBug("[B10] repeated 'microcode' section is rejected",
-                mcError("microcode:\n  0x01:\n    - {type: End}\nmicrocode:\n  0x02:\n    - {type: End}\n") != null);
+        ControlUnit hexCu = new ControlUnit();
+        String hexMc = yaml("hex_mc.yaml", "microcode:\n  0xFF:\n    - {type: IncReg, reg: A}\n  0xAb:\n    - {type: IncReg, reg: A}\n");
+        check("unquoted opcode keys 0xFF and mixed-case 0xAb dispatch IR FF and IR AB",
+                thrown(() -> MicroCodeLoader.load(hexMc, hexCu)) == null
+                        && stepWithIR(hexCu, 0xFF).reg.read("A").equals(buf(0x01))
+                        && stepWithIR(hexCu, 0xAB).reg.read("A").equals(buf(0x01)));
+
+        // Keys that construct differently but spell the same instruction are caught by MicroCodeLoader
+        String inc = "    - {type: IncReg, reg: A}\n", dec = "    - {type: DecReg, reg: A}\n";
+        check("opcode 0x01 and [0x01] both defined: rejected naming instruction 01H",
+                has(mcError("microcode:\n  0x01:\n" + inc + "  [0x01]:\n" + dec), "instruction 01H", "defined twice"));
+        check("opcode 0x01 and quoted \"0x01\" both defined: rejected naming instruction 01H",
+                has(mcError("microcode:\n  0x01:\n" + inc + "  \"0x01\":\n" + dec), "instruction 01H", "defined twice"));
+        check("opcode [0x80, 0x50] and [128, \"0x50\"] both defined: rejected naming instruction 8050H",
+                has(mcError("microcode:\n  [0x80, 0x50]:\n" + inc + "  [128, \"0x50\"]:\n" + dec), "instruction 8050H", "defined twice"));
+        // Keys that construct to the same value are duplicate YAML keys (line 4 is the second one)
+        check("opcode 1 and 0x01 both defined: rejected as duplicate key 1 at line 4",
+                has(mcError("microcode:\n  1:\n" + inc + "  0x01:\n" + dec), "Microcode load failed", "duplicate key 1", "line 4"));
+        check("repeated opcode key 0x01: rejected as duplicate key 1 at line 4",
+                has(mcError("microcode:\n  0x01:\n" + inc + "  0x01:\n" + dec), "Microcode load failed", "duplicate key 1", "line 4"));
+        check("repeated 'microcode' section rejected as a duplicate key",
+                has(mcError("microcode:\n  0x01:\n    - {type: End}\nmicrocode:\n  0x02:\n    - {type: End}\n"),
+                        "Microcode load failed", "duplicate key microcode"));
 
         // --- Flag names in microcode ---
         String flagMc = yaml("flag_mc.yaml", "microcode:\n  0x07:\n    - type: Flag\n      name: SIGN\n");
@@ -364,9 +395,9 @@ public class LoaderTest {
         check("quoted target bit rejected with flag name",
                 has(flagError(head + "expr: \"1\", target: {reg: F, bit: \"0\"}}\n"), "CARRY", "bit"));
 
-        check("duplicate flag name rejected",
+        check("duplicate flag name rejected with the entry index",
                 has(flagError(head + "expr: \"1\", target: {reg: F, bit: 0}}\n" + "  - {name: CARRY, expr: \"0\", target: {reg: F, bit: 1}}\n"),
-                        "already", "CARRY"));
+                        "already", "CARRY", "#2"));
 
         check("bit 16 of a 2-byte register rejected (expr and target)",
                 has(flagError(head + "expr: \"F.16\", target: {reg: F, bit: 0}}\n"), "CARRY", "16", "out of range")
@@ -380,39 +411,125 @@ public class LoaderTest {
         Flags octFlags = new Flags();
         String octFlag = yaml("oct_flag.yaml", head + "expr: \"1\", target: {reg: F, bit: 010}}\n");
         boolean octThrew = thrown(() -> FlagLoader.load(octFlag, octFlags, flagRegs())) != null;
-        knownBug("[B9] unquoted target bit 010 is not octal (throws or bit 10)",
-                octThrew || octFlags.get("CARRY").getTargetBit() == 10);
+        check("unquoted target bit 010 is decimal 10", !octThrew && octFlags.has("CARRY") && octFlags.get("CARRY").getTargetBit() == 10);
+
+        Flags hexFlags = new Flags();
+        Registers wide = flagRegs();
+        wide.addReg("W", 32);
+        String hexFlag = yaml("hex_flag.yaml", "flags:\n  - {name: HI, expr: \"1\", target: {reg: W, bit: 0xFF}}\n"
+                + "  - {name: MID, expr: \"1\", target: {reg: W, bit: 0xAb}}\n");
+        check("unquoted target bit 0xFF / mixed-case 0xAb are 255 / 171",
+                thrown(() -> FlagLoader.load(hexFlag, hexFlags, wide)) == null
+                        && hexFlags.get("HI").getTargetBit() == 255 && hexFlags.get("MID").getTargetBit() == 171);
+
+        check("expr bit index beyond int range names flag and column",
+                has(flagError(head + "expr: \"A.0 | A.99999999999\", target: {reg: F, bit: 0}}\n"), "CARRY", "too large", "column 9"));
 
         String valid = "flags:\n  - {name: Z, expr: \"1\", target: {reg: F, bit: 0}}\n";
-        String entry2 = "(?s).*(?<!\\d)2(?!\\d).*";
-        String m = flagError(valid + "  - 5\n");
-        knownBug("[B14] non-map second flag entry reports its index", m != null && m.matches(entry2));
-        m = flagError(valid + "  - {expr: \"1\", target: {reg: F, bit: 1}}\n");
-        knownBug("[B14] nameless second flag entry reports its index", m != null && m.matches(entry2));
-        m = flagError(head + "expr: \"1\", target: {reg: 5, bit: 0}}\n");
+        check("non-map second flag entry reports flag #2", has(flagError(valid + "  - 5\n"), "flag #2", "invalid flag entry"));
+        check("nameless second flag entry reports flag #2 and 'name'",
+                has(flagError(valid + "  - {expr: \"1\", target: {reg: F, bit: 1}}\n"), "flag #2", "'name'"));
+        String m = flagError(head + "expr: \"1\", target: {reg: 5, bit: 0}}\n");
         check("non-string target reg rejected with flag name", has(m, "CARRY", "reg"));
-        knownBug("[B14] non-string target reg is not reported as missing", has(m, "CARRY", "reg") && !m.contains("missing"));
+        check("non-string target reg is reported as the wrong type, not missing",
+                has(m, "CARRY", "'reg'", "must be a string") && !m.contains("missing"));
     }
+
+    private static void integerFormats() {
+        // --- Integer formats ---
+        // Only decimal and 0x hex are YAML integers; YAML 1.1 binary, underscores and sexagesimal stay strings
+        for (String v : new String[]{"0b101", "1_0", "1:30"}) {
+            check(v + " rejected as init byte, size, opcode key and target bit, with context and value",
+                    has(regError("registers:\n  - name: A\n    size: 1\n    init: [" + v + "]\n"), "register A init", "invalid byte", v)
+                            && has(regError("registers:\n  - name: A\n    size: " + v + "\n"), "register A", "'size'", "integer", v)
+                            && has(mcError("microcode:\n  " + v + ":\n    - type: End\n"), "instruction " + v, "invalid byte")
+                            && has(flagError("flags:\n  - {name: CARRY, expr: \"1\", target: {reg: F, bit: " + v + "}}\n"),
+                            "flag CARRY", "'bit'", "integer", v));
+        }
+        check("explicit !!int 0b101 rejected",
+                has(regError("registers:\n  - name: A\n    size: !!int 0b101\n"), "Register load failed", "0b101", "decimal or 0x hex"));
+
+        // Beyond int range: Long and BigInteger values are rejected, never truncated
+        check("size beyond int range rejected naming register and value",
+                has(regError("registers:\n  - name: A\n    size: 99999999999\n"), "register A", "'size'", "int range", "99999999999")
+                        && has(regError("registers:\n  - name: A\n    size: 99999999999999999999999\n"),
+                        "register A", "'size'", "int range", "99999999999999999999999")
+                        && has(regError("registers:\n  - name: A\n    size: 0x100000001\n"), "register A", "'size'", "int range"));
+        check("target bit beyond int range rejected naming flag and value",
+                has(flagError("flags:\n  - {name: CARRY, expr: \"1\", target: {reg: F, bit: 99999999999}}\n"),
+                        "flag CARRY", "'bit'", "int range", "99999999999"));
+        check("opcode key beyond int range rejected naming the key",
+                has(mcError("microcode:\n  99999999999:\n    - type: End\n"), "instruction 99999999999", "out of range"));
+    }
+
+    private static void duplicatesAndMerges() {
+        // --- Duplicate keys, merges and aliases ---
+        check("duplicate key inside a register entry rejected",
+                has(regError("registers:\n  - name: A\n    size: 1\n    size: 2\n"), "Register load failed", "duplicate key size"));
+        check("repeated 'registers' section rejected",
+                has(regError("registers:\n  - {name: A, size: 1}\nregisters:\n  - {name: B, size: 1}\n"), "duplicate key registers"));
+        check("duplicate key inside a micro-op map rejected (flow and block)",
+                has(mcError("microcode:\n  0x01:\n    - {type: IncReg, reg: A, reg: B}\n"), "Microcode load failed", "duplicate key reg")
+                        && has(mcError("microcode:\n  0x01:\n    - type: IncReg\n      reg: A\n      reg: B\n"), "duplicate key reg"));
+        check("duplicate key inside a flag entry rejected",
+                has(flagError("flags:\n  - {name: CARRY, name: X, expr: \"1\", target: {reg: F, bit: 0}}\n"),
+                        "Flag load failed", "duplicate key name"));
+
+        Registers merged = regsOrNull("merge_regs.yaml", "base: &b {size: 1, init: [0x05]}\nregisters:\n"
+                + "  - <<: *b\n    name: A\n  - <<: *b\n    name: B\n    init: [0x07]\n");
+        check("merge key << fills register fields; an explicit key overrides the merged one",
+                merged != null && merged.read("A").equals(buf(0x05)) && merged.read("B").equals(buf(0x07)));
+
+        ControlUnit mergeCu = new ControlUnit();
+        String mergeMc = yaml("merge_mc.yaml", "microcode:\n  0x01:\n    - &inc {type: IncReg, reg: A}\n"
+                + "    - {<<: *inc, reg: B}\n    - <<: *inc\n");
+        Registers mr = new Registers();
+        mr.addReg("IR", 0);
+        mr.addReg("A", 1);
+        mr.addReg("B", 1);
+        mr.appendToReg("IR", (byte) 0x01);
+        CPU mcpu = new CPU(new Memory(), mr, mergeCu, Endianness.LITTLE);
+        mcpu.start();
+        boolean mergeOk = thrown(() -> MicroCodeLoader.load(mergeMc, mergeCu)) == null
+                && thrown(() -> { for (int i = 0; i < 3; i++) mergeCu.step(mcpu, "IR"); }) == null;
+        check("merge key << in micro-op maps: IncReg A, IncReg B (override), IncReg A",
+                mergeOk && mcpu.reg.read("A").equals(buf(0x02)) && mcpu.reg.read("B").equals(buf(0x01)));
+
+        Flags aliased = new Flags();
+        String aliasFlag = yaml("alias_flag.yaml", "t: &t {reg: F, bit: 3}\nflags:\n  - {name: CARRY, expr: \"1\", target: *t}\n");
+        check("YAML alias reuses a flag target",
+                thrown(() -> FlagLoader.load(aliasFlag, aliased, flagRegs())) == null
+                        && aliased.get("CARRY").getTargetReg().equals("F") && aliased.get("CARRY").getTargetBit() == 3);
+    }
+
+    private record Loader(String section, String prefix, Consumer<String> load) {}
 
     private static void allLoaders() {
         // --- All loaders ---
-        Map<String, Consumer<String>> loaders = new LinkedHashMap<>();
-        loaders.put("RegisterLoader", p -> RegisterLoader.loadRegistersFromYaml(p, new Registers()));
-        loaders.put("MicroCodeLoader", p -> MicroCodeLoader.load(p, new ControlUnit()));
-        loaders.put("FlagLoader", p -> FlagLoader.load(p, new Flags(), new Registers()));
+        Map<String, Loader> loaders = new LinkedHashMap<>();
+        loaders.put("RegisterLoader", new Loader("registers", "Register load failed: ",
+                p -> RegisterLoader.loadRegistersFromYaml(p, new Registers())));
+        loaders.put("MicroCodeLoader", new Loader("microcode", "Microcode load failed: ",
+                p -> MicroCodeLoader.load(p, new ControlUnit())));
+        loaders.put("FlagLoader", new Loader("flags", "Flag load failed: ",
+                p -> FlagLoader.load(p, new Flags(), new Registers())));
 
         String list = yaml("top_list.yaml", "- name: A\n  size: 1\n");
         String scalar = yaml("top_scalar.yaml", "registers\n");
         String missing = dir.resolve("missing.yaml").toString();
-        for (Map.Entry<String, Consumer<String>> l : loaders.entrySet()) {
-            String ml = errorOf(() -> l.getValue().accept(list));
-            String ms = errorOf(() -> l.getValue().accept(scalar));
-            knownBug("[B13] " + l.getKey() + ": top-level list or scalar gives no raw cast error",
-                    ml != null && !ml.contains("cannot be cast") && ms != null && !ms.contains("cannot be cast"));
+        for (Map.Entry<String, Loader> e : loaders.entrySet()) {
+            Loader l = e.getValue();
+            String ml = errorOf(() -> l.load().accept(list));
+            String ms = errorOf(() -> l.load().accept(scalar));
+            check(e.getKey() + ": top-level list or scalar says top level must be a map with '" + l.section() + "'",
+                    has(ml, "top level", "map", "'" + l.section() + "'", "a list") && !ml.contains("cannot be cast")
+                            && has(ms, "top level", "map", "'" + l.section() + "'") && !ms.contains("cannot be cast"));
 
-            String mm = errorOf(() -> l.getValue().accept(missing));
-            knownBug("[B16] " + l.getKey() + ": missing file message says not found",
-                    mm != null && mm.toLowerCase().matches("(?s).*(not found|no such file|not exist).*"));
+            String mm = errorOf(() -> l.load().accept(missing));
+            check(e.getKey() + ": missing file message says not found and names the file", has(mm, "not found", "missing.yaml"));
+
+            check(e.getKey() + ": errors start with \"" + l.prefix().trim() + "\"",
+                    ml != null && ml.startsWith(l.prefix()) && ms.startsWith(l.prefix()) && mm != null && mm.startsWith(l.prefix()));
         }
     }
 }

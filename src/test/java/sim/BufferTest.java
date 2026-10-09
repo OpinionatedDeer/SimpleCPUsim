@@ -39,6 +39,28 @@ public class BufferTest {
         return msg != null && msg.contains(part);
     }
 
+    /** Bit Integer.MAX_VALUE of a 256 MiB buffer (2^31 bits); null if the JVM can't allocate it. */
+    private static Boolean hugeBufferLastBit() {
+        Buffer h;
+        try {
+            h = new Buffer(1 << 28);
+        } catch (OutOfMemoryError oom) {
+            System.out.println("     (skipped 256 MiB buffer check: " + oom + ")");
+            return null;
+        }
+        try {
+            int last = h.getSize() - 1;
+            boolean ok = !h.getBit(0, LE) && !h.getBit(0, BE);
+            h.setBit(Integer.MAX_VALUE, true, LE);
+            ok &= h.getByte(last) == (byte) 0x80 && h.getByte(0) == 0 && h.getBit(Integer.MAX_VALUE, LE);
+            h.setBit(Integer.MAX_VALUE, true, BE);
+            return ok && h.getByte(0) == (byte) 0x80 && h.getBit(Integer.MAX_VALUE, BE);
+        } catch (IndexOutOfBoundsException e) {
+            System.out.println("     (thrown: " + e + ")");
+            return false;
+        }
+    }
+
     public static void main(String[] args) {
         System.out.println("=== BufferTest ===");
 
@@ -95,11 +117,23 @@ public class BufferTest {
                     thrown(() -> new Buffer(0).getBit(0, e)) instanceof IndexOutOfBoundsException
                             && thrown(() -> new Buffer(0).setBit(0, true, e)) instanceof IndexOutOfBoundsException);
         }
+        for (Endianness e : Endianness.values()) {
+            check(e + " getBit/setBit at Integer.MAX_VALUE / MIN_VALUE throw IndexOutOfBounds",
+                    thrown(() -> two.getBit(Integer.MAX_VALUE, e)) instanceof IndexOutOfBoundsException
+                            && thrown(() -> two.setBit(Integer.MAX_VALUE, true, e)) instanceof IndexOutOfBoundsException
+                            && thrown(() -> two.getBit(Integer.MIN_VALUE, e)) instanceof IndexOutOfBoundsException);
+        }
         check("failed bit access leaves buffer unchanged", two.equals(buf(0x80, 0x01)));
         check("null endianness rejected",
                 thrown(() -> two.getBit(0, null)) instanceof IllegalArgumentException
                         && thrown(() -> two.setBit(0, true, null)) instanceof IllegalArgumentException);
         check("failed null-endianness setBit leaves buffer unchanged", two.equals(buf(0x80, 0x01)));
+
+        // --- 256 MiB buffer: 2^31 bits don't overflow the int bounds check ---
+        Boolean huge = hugeBufferLastBit();
+        if (huge != null) {
+            check("256 MiB buffer: bit Integer.MAX_VALUE is the MSB of the last (LE) / first (BE) byte", huge);
+        }
 
         // --- Bit numbering: bit 0 is the LSB, its byte follows endianness ---
         check("BE bit 0 is in the last byte", bitSet(3, 0, BE).equals(buf(0x00, 0x00, 0x01)));

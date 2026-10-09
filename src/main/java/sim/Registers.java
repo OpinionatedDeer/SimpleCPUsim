@@ -4,6 +4,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class Registers {
+    /** Largest register in bytes; every non-Flag micro-op copies all registers for prev. */
+    public static final int MAX_SIZE = 1 << 20;
+
     private Map<String, Buffer> regs;
     // Size given at addReg; a register like IR may grow past it via appendToReg
     private Map<String, Integer> declaredSizes;
@@ -18,7 +21,11 @@ public class Registers {
             throw new IllegalArgumentException("Register name cannot be null or empty");
         }
         if (size < 0) {
-            throw new IllegalArgumentException("Register size cannot be negative");
+            throw new IllegalArgumentException("Register size cannot be negative: " + size);
+        }
+        if (size > MAX_SIZE) {
+            throw new IllegalArgumentException("Register size " + size + " exceeds the maximum of "
+                    + MAX_SIZE + " bytes");
         }
         if (regs.containsKey(name)) {
             throw new RuntimeException("Register already exists: " + name);
@@ -57,18 +64,25 @@ public class Registers {
         Buffer src = regs.get(from);
         Buffer dst = regs.get(to);
 
-        if (src == null || dst == null) {
-            throw new RuntimeException("Invalid register name");
+        if (src == null) {
+            throw new RuntimeException("Register not found: " + from);
+        }
+        if (dst == null) {
+            throw new RuntimeException("Register not found: " + to);
         }
 
+        // Subtract rather than add: fromIdx + length can overflow int
         if (fromIdx < 0 || toIdx < 0 || length < 0 ||
-            fromIdx + length > src.getSize() ||
-            toIdx + length > dst.getSize()) {
-            throw new RuntimeException("Out of bounds transfer");
+            length > src.getSize() - fromIdx ||
+            length > dst.getSize() - toIdx) {
+            throw new RuntimeException("Out of bounds transfer: " + length + " bytes from " + from + "[" + fromIdx
+                    + "] (" + src.getSize() + " bytes) to " + to + "[" + toIdx + "] (" + dst.getSize() + " bytes)");
         }
 
+        // getData() is a copy, so a transfer within one register behaves like memmove
+        byte[] bytes = src.getData();
         for (int i = 0; i < length; i++) {
-            dst.setByte(src.getByte(fromIdx + i), toIdx + i);
+            dst.setByte(bytes[fromIdx + i], toIdx + i);
         }
     }
 
@@ -83,6 +97,9 @@ public class Registers {
         Buffer b = regs.get(name);
         if (b == null) {
             throw new RuntimeException("Register not found: " + name);
+        }
+        if (b.getSize() >= MAX_SIZE) {
+            throw new RuntimeException("Register " + name + " cannot grow past " + MAX_SIZE + " bytes");
         }
 
         Buffer copy = new Buffer(b);

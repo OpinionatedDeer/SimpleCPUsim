@@ -50,38 +50,32 @@ public class ControlUnit {
             return;
         }
 
-        if (currentOps == null) {
-            Buffer ir = cpu.reg.read(irRegName);
-            if (ir == null) throw new RuntimeException("IR register is null");
-
-            currentOps = microcodeMap.get(ir);
-
+        try {
             if (currentOps == null) {
-                cpu.halt();
-                state = CUState.HALT;
-                String irStr = ir.getSize() == 0 ? "[] (empty)" : ir.toHexString();
-                throw new RuntimeException("CPU FAULT: No microcode for IR " + irStr);
+                currentOps = lookupMicrocode(cpu, irRegName);
+                opIndex = 0;
+                instructionDone = false;
             }
 
-            opIndex = 0;
-            instructionDone = false;
-        }
+            try {
+                MicroOp op = currentOps.get(opIndex++);
+                state = (op instanceof FetchNext) ? CUState.FETCH : CUState.EXECUTE;
 
-        MicroOp op = currentOps.get(opIndex++);
-        state = (op instanceof FetchNext) ? CUState.FETCH : CUState.EXECUTE;
-
-        try {
-            // Flag ops don't advance history, so they can compare against
-            // the state before the op that changed the registers.
-            if (!(op instanceof FlagOp)) cpu.snapshotPrev();
-            op.execute(cpu);
-        } catch (Exception e) {
-            // A fault is a permanent halt: re-running a half-executed
-            // instruction would repeat its side effects.
+                // Flag ops don't advance history, so they can compare against
+                // the state before the op that changed the registers. The first
+                // op ever always snapshots, or prev would be the live registers.
+                if (!(op instanceof FlagOp) || !cpu.hasPrevSnapshot()) cpu.snapshotPrev();
+                op.execute(cpu);
+            } catch (Exception e) {
+                throw new RuntimeException("CPU Hardware Fault: " + e.getMessage(), e);
+            }
+        } catch (Throwable t) {
+            // A fault (Errors included) is a permanent halt: re-running a
+            // half-executed instruction would repeat its side effects.
             cpu.halt();
             currentOps = null;
             state = CUState.HALT;
-            throw new RuntimeException("CPU Hardware Fault: " + e.getMessage(), e);
+            throw t;
         }
 
         if (opIndex >= currentOps.size()) {
@@ -92,6 +86,29 @@ public class ControlUnit {
         if (cpu.isHalted()) {
             state = CUState.HALT;
         }
+    }
+
+    /** Microcode for the IR's current contents; faults if the IR can't be read or has none. */
+    private List<MicroOp> lookupMicrocode(CPU cpu, String irRegName) {
+        Buffer ir;
+        try {
+            ir = cpu.reg.read(irRegName);
+        } catch (RuntimeException e) {
+            throw new RuntimeException("CPU FAULT: Cannot read instruction register " + irRegName
+                    + ": " + e.getMessage(), e);
+        }
+
+        List<MicroOp> ops = microcodeMap.get(ir);
+        if (ops == null) {
+            String irStr = ir.getSize() == 0 ? "[] (empty)" : ir.toHexString();
+            throw new RuntimeException("CPU FAULT: No microcode for IR " + irStr);
+        }
+        return ops;
+    }
+
+    /** Called by CPU.halt(), so an external halt shows HALT without another step. */
+    void markHalted() {
+        state = CUState.HALT;
     }
 
     public ControlUnit copy() {

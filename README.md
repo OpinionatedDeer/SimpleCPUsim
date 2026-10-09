@@ -11,7 +11,7 @@ The simulator supports user-defined instruction sets (custom ISA).
 
 -Arbitrary memory size (in bytes)
 
--Custom register definitions (name + size in bytes)
+-Custom register definitions (name + size in bytes, up to 1 MiB each)
 
 -Configurable endianness (Little / Big endian)
 
@@ -85,6 +85,7 @@ Expression rules:
 
 - Operands: `REG.BIT` (current value), `prev.REG.BIT` (previous value), constants `0` / `1`
 - Operators: `!` (prefix NOT), `&`, `|`, and parentheses for grouping. Whitespace is optional.
+  Parentheses nest at most 256 levels deep; chains of `&`/`|` and runs of `!` can be any length.
 - `&` and `|` are evaluated **strictly left to right with no precedence**: `1 | 0 & 0` is `0`.
 - Bit 0 is the least significant bit. Which byte holds it follows the CPU endianness
   (`BIG`: last byte, `LITTLE`: first byte).
@@ -93,6 +94,7 @@ Expression rules:
 
 `prev` is the register state before the most recent **non-flag** micro-op. `Flag` micro-ops do not
 advance it, so a flag placed after `IncReg` can compare against the value before the increment.
+(The very first micro-op a CPU runs always takes a snapshot, even a `Flag`, so `prev` is never the live state.)
 
 Registers must be loaded before flags (`FlagLoader.load(path, flags, registers)`), which validates
 every register and bit index. Pass the same `Flags` to `MicroCodeLoader.load(path, cu, flags)` to catch
@@ -106,7 +108,7 @@ significant. Register `init` values and memory addresses are written in storage 
 
 | type | fields | effect |
 |---|---|---|
-| `FetchNext` | `pc`, `ir` | append the whole cell memory[pc] to IR, pc += 1 |
+| `FetchNext` | `pc`, `ir` | append the whole cell memory[pc] to IR, pc += 1 (`pc` and `ir` must differ) |
 | `ClearIR` | `ir` | reset to declared size, zeroed (an IR declared `size: 0` becomes empty) |
 | `IncReg` / `DecReg` | `reg` | unsigned +1 / -1 with wrap-around |
 | `AndReg` / `OrReg` / `XorReg` | `r1`, `r2` | `r1 = r1 op r2` (same size required) |
@@ -115,12 +117,17 @@ significant. Register `init` values and memory addresses are written in storage 
 
 Execution notes:
 
-- `End` and hardware faults (bad register, missing memory, no microcode for IR) **halt** the CPU
-  permanently; `start()` will not resume it. Pausing (`stop()`) is separate and resumable.
+- `End` and hardware faults (bad register, missing memory, missing instruction register, no microcode
+  for IR, or any exception/error in a micro-op) **halt** the CPU permanently; `start()` will not resume it.
+  Pausing (`stop()`) is separate and resumable.
+- The instruction register is `IR` unless set with `cpu.setInstructionRegister("NAME")` (kept by `copy()`).
 - The control unit reports `FETCH` while running a `FetchNext` micro-op, `EXECUTE` for other
-  micro-ops, and `HALT` once halted.
+  micro-ops, and `HALT` once halted (including right after an external `cpu.halt()`).
+- A memory cell is one or more bytes; writing an empty cell is rejected.
 - Memory addresses match by exact bytes, so the address width must equal the PC width
   (`[05]` and `[05 00]` are different addresses).
-- Byte values in YAML must be 0..255 (decimal or `0x` hex); out-of-range values are rejected.
+- YAML numbers are decimal (leading zeros stay decimal: `010` is ten) or `0x` hex. YAML 1.1 forms such as
+  `0b101`, `1_000` and `1:30` are rejected. Byte values must be 0..255; register sizes 0..1048576.
+- Duplicate YAML keys are load errors, including two opcode keys for the same bytes (`1` and `[0x01]`).
 
 

@@ -1,6 +1,7 @@
 package sim;
 
 import java.util.Random;
+import java.util.Set;
 
 import static sim.Check.*;
 
@@ -69,6 +70,22 @@ public class RegistersTest {
                 throwsOn(() -> r2.addReg(null, 1)) && throwsOn(() -> r2.addReg("", 1))
                         && throwsOn(() -> r2.addReg("N", -1)));
         check("rejected negative-size register is not added", throwsOn(() -> r2.read("N")));
+        check("negative size error gives the size", contains(errorOf(() -> r2.addReg("N", -5)), "-5"));
+
+        // --- Register size limit: MAX_SIZE (1 MiB) ---
+        check("MAX_SIZE is 1 MiB", Registers.MAX_SIZE == 1048576);
+        Registers big = new Registers();
+        check("addReg(MAX_SIZE) works, zeroed", !throwsOn(() -> big.addReg("BIG", Registers.MAX_SIZE))
+                && big.read("BIG").getSize() == Registers.MAX_SIZE && big.read("BIG").isZero());
+        check("addReg(MAX_SIZE + 1) rejected, error gives the size",
+                contains(errorOf(() -> big.addReg("HUGE", Registers.MAX_SIZE + 1)), "1048577"));
+        Throwable maxInt = thrown(() -> big.addReg("HUGER", Integer.MAX_VALUE));   // not an OutOfMemoryError
+        check("addReg(Integer.MAX_VALUE) rejected, error gives the size",
+                maxInt instanceof IllegalArgumentException && contains(maxInt.getMessage(), "2147483647"));
+        check("rejected oversized registers are not added",
+                big.getRegisterNames().equals(Set.of("BIG")) && throwsOn(() -> big.read("HUGE")));
+        big.clearReg("BIG");
+        check("clearReg keeps a MAX_SIZE register at MAX_SIZE", big.read("BIG").getSize() == Registers.MAX_SIZE);
 
         // --- Grown register: write checks the current size, clearReg the declared one ---
         Registers g = new Registers();
@@ -122,6 +139,16 @@ public class RegistersTest {
                         && descriptive(thrown(() -> t.transfer("A", "NOPE", 0, 0, 1))));
         check("rejected transfers write nothing",
                 t.read("A").equals(buf(1, 2, 3, 4)) && t.read("B").equals(buf(0, 1, 2, 3)));
+        Registers n = new Registers();
+        n.addReg("SRC", 4);
+        n.addReg("DST", 2);
+        String noFrom = errorOf(() -> n.transfer("NOPE", "DST", 0, 0, 1));
+        String noTo = errorOf(() -> n.transfer("SRC", "GONE", 0, 0, 1));
+        check("transfer from a missing register names the source", contains(noFrom, "NOPE") && !noFrom.contains("DST"));
+        check("transfer to a missing register names the destination", contains(noTo, "GONE") && !noTo.contains("SRC"));
+        String oob = errorOf(() -> n.transfer("SRC", "DST", 1, 0, 7));
+        check("out-of-bounds transfer error names both registers and the length",
+                contains(oob, "SRC") && contains(oob, "DST") && contains(oob, "7"));
         t.transfer("A", "B", 4, 4, 0);
         check("zero-length transfer at the end is a no-op", t.read("B").equals(buf(0, 1, 2, 3)));
         t.addReg("C", 2);
@@ -129,14 +156,41 @@ public class RegistersTest {
         check("transfer into a smaller register", t.read("C").equals(buf(3, 4)));
         check("transfer past a smaller register rejected", throwsOn(() -> t.transfer("A", "C", 0, 1, 2)));
 
-        // --- transfer within one register ---
+        // --- transfer within one register behaves like memmove ---
         Registers s = transferRegs();
         s.transfer("A", "A", 1, 0, 3);
         check("backward overlap within one register", s.read("A").equals(buf(2, 3, 4, 4)));
         s.transfer("A", "A", 0, 0, 4);
         check("self-transfer onto itself is a no-op", s.read("A").equals(buf(2, 3, 4, 4)));
+        Registers f = transferRegs();
+        Throwable ft = thrown(() -> f.transfer("A", "A", 0, 1, 3));
+        check("forward overlap within one register is a memmove (01010203H)",
+                ft == null && f.read("A").equals(buf(1, 1, 2, 3)));
+        f.write("A", buf(1, 2, 3, 4));
+        f.transfer("A", "A", 0, 2, 2);
+        check("forward shift by 2 within one register (01020102H)", f.read("A").equals(buf(1, 2, 1, 2)));
 
-        // --- Random transfers match System.arraycopy (memmove) ---
+        // --- Bounds checks don't overflow int: rejected up front, naming the value, before any write ---
+        Registers v = transferRegs();
+        String max = String.valueOf(Integer.MAX_VALUE), min = String.valueOf(Integer.MIN_VALUE);
+        check("length Integer.MAX_VALUE rejected, error gives the length",
+                boundsError(() -> v.transfer("A", "B", 1, 1, Integer.MAX_VALUE), max));
+        check("fromIdx + length / toIdx + length overflowing int rejected",
+                boundsError(() -> v.transfer("A", "B", 2, 0, Integer.MAX_VALUE), max)
+                        && boundsError(() -> v.transfer("A", "B", 0, 2, Integer.MAX_VALUE), max));
+        check("fromIdx Integer.MAX_VALUE rejected (length 1 and 0)",
+                boundsError(() -> v.transfer("A", "B", Integer.MAX_VALUE, 0, 1), max)
+                        && boundsError(() -> v.transfer("A", "B", Integer.MAX_VALUE, 0, 0), max));
+        check("toIdx Integer.MAX_VALUE rejected", boundsError(() -> v.transfer("A", "B", 0, Integer.MAX_VALUE, 1), max));
+        check("Integer.MIN_VALUE indices rejected",
+                boundsError(() -> v.transfer("A", "B", Integer.MIN_VALUE, 0, 1), min)
+                        && boundsError(() -> v.transfer("A", "B", 0, Integer.MIN_VALUE, 1), min));
+        check("self-transfer with length Integer.MAX_VALUE rejected",
+                boundsError(() -> v.transfer("A", "A", 1, 0, Integer.MAX_VALUE), max));
+        check("overflowing transfers write nothing",
+                v.read("A").equals(buf(1, 2, 3, 4)) && v.read("B").equals(buf(0, 0, 0, 0)));
+
+        // --- Random transfers (including overlap within one register) match System.arraycopy (memmove) ---
         Random rnd = new Random(3);
         boolean same = true, rejectedClean = true;
         int inRangeCount = 0, outOfRangeCount = 0;
@@ -155,7 +209,6 @@ public class RegistersTest {
             String dst = self ? "S" : "D";
             byte[] expect = self ? a.clone() : d.clone();
             int from = rnd.nextInt(ns + 2) - 1, to = rnd.nextInt(nd + 2) - 1, len = rnd.nextInt(ns + 2);
-            if (self && from < to) continue;   // forward self-overlap is [B8], checked below
             boolean inRange = from >= 0 && to >= 0 && from + len <= ns && to + len <= nd;
             if (inRange) {
                 inRangeCount++;
@@ -173,17 +226,12 @@ public class RegistersTest {
         check("random out-of-range transfers are rejected with no write (" + outOfRangeCount + " cases)",
                 rejectedClean && outOfRangeCount > 50);
 
-        // --- Known bugs: forward self-overlap and int overflow in the bounds check ---
-        Registers f = transferRegs();
-        Throwable ft = thrown(() -> f.transfer("A", "A", 0, 1, 3));
-        System.out.println("     (forward overlap gives " + f.read("A").toHexString() + ")");
-        knownBug("[B8] forward overlap within one register is a memmove (01010203H)",
-                ft == null && f.read("A").equals(buf(1, 1, 2, 3)));
-        Registers v = transferRegs();
-        Throwable vt = thrown(() -> v.transfer("A", "B", 1, 1, Integer.MAX_VALUE));
-        System.out.println("     (B after overflowing transfer: " + v.read("B").toHexString() + ")");
-        knownBug("[B8] length Integer.MAX_VALUE rejected before any write",
-                vt instanceof RuntimeException && v.read("B").equals(buf(0, 0, 0, 0)));
+        // --- Growth via appendToReg is capped at MAX_SIZE too ---
+        Registers full = new Registers();
+        full.addReg("IR", Registers.MAX_SIZE);
+        String grow = errorOf(() -> full.appendToReg("IR", (byte) 1));
+        check("appendToReg can't grow a register past MAX_SIZE (names it, size unchanged)",
+                grow != null && grow.contains("IR") && grow.contains("1048576") && full.read("IR").getSize() == Registers.MAX_SIZE);
 
         finish("REGISTERS");
     }
@@ -199,6 +247,13 @@ public class RegistersTest {
 
     private static boolean contains(String msg, String part) {
         return msg != null && msg.contains(part);
+    }
+
+    /** r fails transfer's own bounds check (not an index error mid-copy) and the message contains part. */
+    private static boolean boundsError(Runnable r, String part) {
+        Throwable t = thrown(r);
+        return t instanceof RuntimeException && !(t instanceof IndexOutOfBoundsException)
+                && t.getMessage() != null && t.getMessage().contains(part);
     }
 
     private static boolean descriptive(Throwable t) {

@@ -1,26 +1,12 @@
 package sim;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
 import static sim.Check.*;
 
 public class MemoryTest {
-
-    /** PC=[00], IR empty, [] -> FetchNext, [FF] -> End, running. */
-    private static CPU fetchCpu(Memory mem) {
-        Registers regs = new Registers();
-        regs.addReg("PC", 1);
-        regs.addReg("IR", 0);
-        ControlUnit cu = new ControlUnit();
-        cu.register(new Buffer(0), List.of(new FetchNext("PC", "IR")));
-        cu.register(buf(0xFF), List.of(new End()));
-        CPU cpu = new CPU(mem, regs, cu, Endianness.LITTLE);
-        cpu.start();
-        return cpu;
-    }
 
     public static void main(String[] args) {
         System.out.println("=== MemoryTest ===");
@@ -125,19 +111,20 @@ public class MemoryTest {
         for (Buffer ad : addrs) copySame &= rc.read(ad).equals(rm.read(ad));
         check("copy of a populated memory reads back the same", copySame);
 
-        // --- Zero-width cell (README: one or more bytes per address) ---
+        // --- Zero-width cell rejected (README: one or more bytes per address) ---
         Memory zm = new Memory();
-        boolean rejected = thrown(() -> zm.write(buf(0x00), new Buffer(0))) != null;
-        boolean faulted = false;
-        if (!rejected) {
-            zm.write(buf(0x01), buf(0xFF));
-            CPU cpu = fetchCpu(zm);
-            thrown(cpu::step);                 // FetchNext of the empty cell
-            faulted = cpu.isHalted();
-            System.out.println("     (after fetch: PC=" + cpu.reg.read("PC").toHexString()
-                    + " IR=" + cpu.reg.read("IR").toHexString() + ")");
-        }
-        knownBug("[B7] 0-byte cell rejected by write, or FetchNext of it faults and halts", rejected || faulted);
+        zm.write(buf(0x01), buf(0x42));
+        Throwable zt = thrown(() -> zm.write(buf(0x05), new Buffer(0)));
+        check("0-byte cell rejected, error names the address",
+                zt instanceof IllegalArgumentException && zt.getMessage() != null && zt.getMessage().contains("05H"));
+        check("rejected 0-byte cell is not stored", !zm.contains(buf(0x05)) && throwsOn(() -> zm.read(buf(0x05))));
+        String zw = errorOf(() -> zm.write(buf(0x80, 0x50), new Buffer(0)));
+        check("0-byte cell at a 2-byte address rejected, naming it",
+                zw != null && zw.contains("8050H") && !zm.contains(buf(0x80, 0x50)));
+        check("0-byte overwrite rejected, old cell kept",
+                throwsOn(() -> zm.write(buf(0x01), new Buffer(0))) && zm.read(buf(0x01)).equals(buf(0x42)));
+        check("rejected 0-byte writes leave memory unchanged (one cell, copy works)",
+                zm.getMemoryMap().size() == 1 && zm.copy().read(buf(0x01)).equals(buf(0x42)));
 
         finish("MEMORY");
     }

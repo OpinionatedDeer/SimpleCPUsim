@@ -1,9 +1,5 @@
 package sim;
 
-import org.yaml.snakeyaml.Yaml;
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 
@@ -14,15 +10,8 @@ public class RegisterLoader {
             throw new IllegalArgumentException("File path and Registers cannot be null");
         }
 
-        try (InputStream input = Files.newInputStream(Paths.get(filePath))) {
-            Yaml yaml = new Yaml();
-            Map<String, Object> data = yaml.load(input);
-
-            if (data == null || !data.containsKey("registers")) {
-                throw new RuntimeException("Missing 'registers' section in YAML");
-            }
-
-            Object regsObj = data.get("registers");
+        try {
+            Object regsObj = YamlUtil.loadSection(filePath, "registers");
             if (!(regsObj instanceof List)) {
                 throw new RuntimeException("'registers' must be a list");
             }
@@ -46,7 +35,11 @@ public class RegisterLoader {
                 ctx = "register " + name;
                 int size = YamlUtil.requireInt(reg, "size", ctx);
 
-                registers.addReg(name, size);
+                try {
+                    registers.addReg(name, size);
+                } catch (RuntimeException e) {
+                    throw new RuntimeException(ctx + ": " + e.getMessage(), e);
+                }
 
                 if (reg.containsKey("init")) {
                     Object initObj = reg.get("init");
@@ -69,7 +62,7 @@ public class RegisterLoader {
             }
 
         } catch (Exception e) {
-            throw new RuntimeException("Register loading failed: " + e.getMessage(), e);
+            throw new RuntimeException("Register load failed: " + e.getMessage(), e);
         }
     }
 

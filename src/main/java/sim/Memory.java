@@ -17,6 +17,10 @@ public class Memory {
         if (data == null) {
             throw new IllegalArgumentException("Data cannot be null");
         }
+        if (data.getSize() == 0) {
+            // A cell is one or more bytes; an empty one would make FetchNext a silent no-op
+            throw new IllegalArgumentException("Memory cell at " + address.toHexString() + " cannot be empty");
+        }
 
         memory.put(new Buffer(address), new Buffer(data));
     }
@@ -47,7 +51,7 @@ public class Memory {
     public Memory copy() {
         Memory clone = new Memory();
         for (Map.Entry<Buffer, Buffer> entry : this.memory.entrySet()) {
-            clone.write(entry.getKey(), entry.getValue());
+            clone.memory.put(new Buffer(entry.getKey()), new Buffer(entry.getValue()));
         }
         return clone;
     }

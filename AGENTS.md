@@ -36,14 +36,20 @@ Single package `sim` under `src/main/java/sim/`.
   Register `init` and memory addresses are raw storage order.
 - **Flags**: expressions evaluate strictly left to right (`1 | 0 & 0` == 0). `prev.REG.BIT` reads the
   snapshot taken before the most recent *non-Flag* micro-op (`ControlUnit.step`). Flag ops must not
-  snapshot, or carry detection breaks.
-- **Halt** is sticky (`End`, faults -> `cpu.halt()`); `start()` won't resume. `stop()` is a resumable pause.
+  snapshot, or carry detection breaks — except the very first op ever run (`CPU.hasPrevSnapshot()`).
+  Operator chains are flat and evaluated iteratively; parenthesis nesting is capped at 256.
+- **Halt** is sticky (`End`, faults -> `cpu.halt()`, which also sets the CU to HALT); `start()` won't resume.
+  `stop()` is a resumable pause. Any Throwable in `ControlUnit.step` halts: RuntimeExceptions are wrapped
+  ("CPU Hardware Fault: ..."), Errors are rethrown unchanged.
 - **Registers** remember their declared size; `clearReg` resets to it. IR is declared `size: 0` and grows
-  via `appendToReg` during fetch.
-- **Memory** cells may be multi-byte (CPU-defined); `FetchNext` appends the whole cell. Addresses match by
-  exact bytes, so address width must equal PC width.
+  via `appendToReg` during fetch. Sizes (declared or grown) are capped at `Registers.MAX_SIZE` (1 MiB).
+  The instruction register name is set per CPU (`setInstructionRegister`, default `"IR"`).
+- **Memory** cells may be multi-byte (CPU-defined) but not empty; `FetchNext` appends the whole cell.
+  Addresses match by exact bytes, so address width must equal PC width.
 - `CPU.copy()` is meant for undo history: it must deep-copy registers, memory, CU position, prev
-  snapshot, and halted state (flag definitions are shared, immutable).
+  snapshot, halted state and the instruction register name (flag definitions are shared, immutable).
+- **YAML numbers** go through `YamlUtil.loadSection`: only decimal (`010` is ten) and `0x` hex are ints,
+  duplicate keys are rejected. Load every file through it.
 
 ## Out of scope for now
 - `config/` (8085 example) is stale and uses micro-ops that don't exist. Don't fix unless asked.

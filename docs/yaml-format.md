@@ -2,13 +2,17 @@
 
 > Dump of current state; to be reworked. Working examples: `src/test/resources/`.
 
-Byte values everywhere: 0..255, decimal or `0x` hex. Out of range -> load error.
+Numbers: plain decimal (leading zeros stay decimal, `010` is ten) or `0x` hex; YAML 1.1 octal, `0b101`,
+`1_000` and `1:30` are not numbers and get rejected. Byte values: 0..255 (a quoted `"0x1F"` also works for bytes;
+a quoted size or bit does not). Duplicate keys anywhere, including a repeated section, are a load error.
+Errors read `Register load failed: register A: ...`, `Flag load failed: flag Z (#2): ...`,
+`Microcode load failed: instruction 8050H, micro-op #1 (IncReg): ...`.
 
 ## registers.yaml
 ```yaml
 registers:
   - name: PC
-    size: 1          # bytes; must be an integer
+    size: 1          # bytes, 0..1048576 (1 MiB); an unquoted integer
   - name: IR
     size: 0          # IR starts empty and grows during fetch
   - name: A
@@ -25,6 +29,8 @@ flags:
 ```
 - Operands: `REG.BIT`, `prev.REG.BIT`, `0`, `1`
 - Operators: `!` prefix, `&`, `|`, parentheses. Left to right, no precedence.
+  Parentheses nest at most 256 levels; chains and runs of `!` can be any length.
+- Quote expressions: an unquoted value starting with `!` is a YAML tag.
 - Grammar:
   ```
   expr    := unary (('&' | '|') unary)*
@@ -68,6 +74,8 @@ microcode:
 | `End` | — |
 
 Pass `Flags` to `MicroCodeLoader.load(path, cu, flags)` to validate flag names at load time.
+Two keys for the same bytes (`1`, `0x01`, `[1]`, `"0x01"`) are rejected, and `FetchNext` needs different
+`pc` and `ir` registers. The instruction register is `IR` unless set with `CPU.setInstructionRegister`.
 
 ## Loading order
 registers -> flags -> microcode (flags need registers; microcode validation needs flags).

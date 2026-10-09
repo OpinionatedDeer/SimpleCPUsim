@@ -107,16 +107,33 @@ public class FlagTest {
         for (int i = 0; i < n; i++) c.step();
     }
 
-    /** Run r on a thread with a fixed 1 MiB stack, so stack-depth cases don't depend on -Xss. */
+    /** Run r on a thread with a fixed 1 MiB stack, so stack-depth cases don't depend on -Xss; returns what it throws. */
     private static Throwable onFixedStack(Runnable r) {
         Throwable[] out = new Throwable[1];
-        Thread t = new Thread(null, () -> out[0] = thrown(r), "fixed-stack", 1 << 20);
+        Thread t = new Thread(null, () -> {
+            try {
+                r.run();
+            } catch (Throwable x) {
+                out[0] = x;
+            }
+        }, "fixed-stack", 1 << 20);
         t.start();
         try {
             t.join();
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
         }
+        if (out[0] != null) {   // the message may quote a 100000-character expression
+            String s = out[0].toString();
+            System.out.println("     (thrown: " + (s.length() > 200 ? s.substring(0, 200) + "..." : s) + ")");
+        }
+        return out[0];
+    }
+
+    /** eval on a fixed 1 MiB stack, or null if it throws anything (Errors included). */
+    private static Boolean evalOnFixedStack(String expr, Registers cur, Registers prev) {
+        Boolean[] out = new Boolean[1];
+        onFixedStack(() -> out[0] = eval(expr, cur, prev));
         return out[0];
     }
 
@@ -430,11 +447,15 @@ public class FlagTest {
         check("empty, blank and null expressions rejected", throwsOn(() -> FlagExprParser.parse(""))
                 && throwsOn(() -> FlagExprParser.parse(" \t")) && throwsOn(() -> FlagExprParser.parse(null)));
 
-        for (String s : new String[]{"A.99999999999", "prev.A.2147483648"}) {
-            String m = errorOf(() -> FlagExprParser.parse(s));
-            knownBug("[B17] bit index '" + s + "' beyond int: error names the column and the expression",
-                    m != null && m.contains("column") && m.contains(s));
+        // --- Bit index beyond int: "Bit index too large" at the index's column ---
+        String[][] big = {{"A.99999999999", "3"}, {"prev.A.2147483648", "8"}, {"A.0 | prev.A.99999999999", "14"}};
+        for (String[] c : big) {
+            String m = errorOf(() -> FlagExprParser.parse(c[0]));
+            check("bit index beyond int in '" + c[0] + "': 'Bit index too large' at column " + c[1] + " with the expression",
+                    m != null && m.contains("Bit index too large") && m.matches("(?s).*column " + c[1] + "\\b.*")
+                            && m.contains(c[0]));
         }
+        check("bit index 2147483647 (Integer.MAX_VALUE) still parses", !throwsOn(() -> FlagExprParser.parse("A.2147483647")));
     }
 
     private static void prevSemantics() {
@@ -469,11 +490,32 @@ public class FlagTest {
         check("first op is a Flag: prev.A.0 == A.0 == 1 on the CPU and on a copy taken before any step (F=08)",
                 f(orig) == 0x08 && f(early) == 0x08);
 
-        // --- Flag ops never advance prev ---
+        // --- The first micro-op ever snapshots prev, even a Flag; Flag ops never advance it ---
         Flags sc = flags("SET", "1", 1, "COPYPREV", "prev.F.1", 2);
         CPU first = newCpu(0, 1, sc, LITTLE, new FlagOp("SET"), new FlagOp("COPYPREV"), new End());
         steps(first, 2);
-        knownBug("[B4] Flag ops before any non-Flag op: SET's write is not visible through prev (F=02)", f(first) == 0x02);
+        check("Flag ops before any non-Flag op: the first snapshots prev, so SET's write is not visible through prev (F=02)",
+                f(first) == 0x02);
+
+        // Five leading Flag ops on F=01: all of them read prev F=01, taken before the first
+        Flags lead = flags("CLR0", "0", 0, "SET1", "1", 1, "CP0", "prev.F.0", 4, "CP1", "prev.F.1", 5,
+                "EDGE", "F.1 & !prev.F.1", 6);
+        CPU lc = newCpu(0, 1, lead, BIG, new FlagOp("CLR0"), new FlagOp("SET1"), new FlagOp("CP0"),
+                new FlagOp("CP1"), new FlagOp("EDGE"), new End());
+        lc.reg.write("F", buf(0x01));
+        CPU lcCopy = lc.copy();   // taken before any step: no snapshot yet
+        lcCopy.start();
+        boolean consistent = true;
+        for (int want : new int[]{0x00, 0x02, 0x12, 0x12, 0x52}) {
+            lc.step();
+            lcCopy.step();
+            consistent &= f(lc) == want && f(lcCopy) == want;
+        }
+        check("five leading Flag ops all see prev F=01 (F: 00 02 12 12 52) on the CPU and on a copy taken before any step",
+                consistent && lc.getPrevRegisters().read("F").equals(buf(0x01))
+                        && lcCopy.getPrevRegisters().read("F").equals(buf(0x01)));
+        check("after the first op prev is a snapshot, not the live registers", lc.getPrevRegisters() != lc.reg);
+
         CPU later = newCpu(0, 1, sc, LITTLE, new IncReg("A"), new FlagOp("SET"), new FlagOp("COPYPREV"), new End());
         steps(later, 3);
         check("after IncReg: SET's write is not visible through prev (F=02)", f(later) == 0x02);
@@ -653,11 +695,17 @@ public class FlagTest {
         m = loadError("flags:\n" + entry("BIGQ", "1", "16"));
         check("target bit 16 on 2-byte F rejected at load", m != null && m.contains("BIGQ") && m.contains("16 bits"));
 
+        // --- Target bit integers: decimal (leading zeros allowed) or 0x hex only ---
         Flags oct = new Flags();
-        String octPath = yaml("flags:\n" + entry("OCT", "A.0", "010"));
+        String octPath = yaml("flags:\n" + entry("OCT", "A.0", "010") + entry("HEX", "A.0", "0x0B"));
         Throwable t = thrown(() -> FlagLoader.load(octPath, oct, vregs()));
-        knownBug("[B9] target bit 010 is not silently octal 8 (rejected, or bit 10)",
-                t != null || oct.get("OCT").getTargetBit() == 10);
+        check("target bit 010 loads as decimal bit 10 (not octal 8), 0x0B as bit 11",
+                t == null && oct.get("OCT").getTargetBit() == 10 && oct.get("HEX").getTargetBit() == 11);
+        for (String bit : new String[]{"0b1", "1_0", "1:30", "0x1_0", "\"10\""}) {
+            m = loadError("flags:\n" + entry("NIQ", "A.0", bit));
+            check("target bit " + bit + " is not an integer: rejected naming the flag and 'bit'",
+                    m != null && m.contains("NIQ") && m.contains("'bit'") && m.contains("integer"));
+        }
     }
 
     private static void deepExpressions() {
@@ -666,28 +714,121 @@ public class FlagTest {
         check("50 nested parens around 51 '!' parse and evaluate (!0 -> 1)",
                 eval("(".repeat(50) + "!".repeat(51) + "0" + ")".repeat(50), none, none));
 
+        Registers cur = regs(0x01, 0x00), prev = regs(0x00, 0x00);   // A.0 = 1, prev.A.0 = 0
         String chain = "0" + "|0".repeat(99_998) + "|A.0";   // 100000 terms
+        check("100000-term '|' chain parses and evaluates on a 1 MiB stack (-> A.0 = 1)",
+                Boolean.TRUE.equals(evalOnFixedStack(chain, cur, prev)));
+        String chainPath = yaml("flags:\n" + entry("CHAIN", chain, "0"));
+        Flags chainFlags = new Flags();
+        Throwable t = onFixedStack(() -> FlagLoader.load(chainPath, chainFlags, vregs()));
+        check("FlagLoader loads and validates a 100000-term chain on a 1 MiB stack", t == null && chainFlags.has("CHAIN"));
+        String badChain = "0" + "|0".repeat(99_998) + "|Nope.0";
+        t = onFixedStack(() -> new FlagDefinition("BADCH", badChain, "F", 0).validate(vregs()));
+        check("validate reaches the last of 100000 terms: unknown register Nope",
+                t instanceof RuntimeException && t.getMessage().contains("BADCH") && t.getMessage().contains("Nope"));
+
+        // --- Parenthesis nesting: 256 levels parse, the 257th '(' is rejected at its column ---
         String parens = "(".repeat(50_000) + "A.0" + ")".repeat(50_000);
-        Throwable t = onFixedStack(() -> FlagExprParser.parse(chain));
-        check("100000-term '|' chain: parsing does not overflow the stack", t == null || t instanceof RuntimeException);
         t = onFixedStack(() -> FlagExprParser.parse(parens));
-        knownBug("[B18] parse of 50000 nested parens: a RuntimeException or a result, not StackOverflowError",
-                t == null || t instanceof RuntimeException);
-        t = onFixedStack(() -> FlagExprParser.parse("!".repeat(100_000) + "A.0"));
-        knownBug("[B18] parse of 100000 '!': a RuntimeException or a result, not StackOverflowError",
-                t == null || t instanceof RuntimeException);
+        check("50000 nested parens: a RuntimeException (not StackOverflowError) at the 257th '(', column 257",
+                t instanceof RuntimeException && tooDeep(t.getMessage(), 257));
         String deepPath = yaml("flags:\n" + entry("DEEP", parens, "0"));
         t = onFixedStack(() -> FlagLoader.load(deepPath, new Flags(), vregs()));
-        knownBug("[B18] FlagLoader, 50000 nested parens: a RuntimeException or a load, not StackOverflowError",
-                t == null || t instanceof RuntimeException);
-        String chainPath = yaml("flags:\n" + entry("CHAIN", chain, "0"));
-        t = onFixedStack(() -> FlagLoader.load(chainPath, new Flags(), vregs()));
-        knownBug("[B18] FlagLoader, 100000-term chain (validate): a RuntimeException or a load, not StackOverflowError",
-                t == null || t instanceof RuntimeException);
+        check("FlagLoader, 50000 nested parens: 'Flag load failed', flag DEEP, nesting error at column 257",
+                t instanceof RuntimeException && t.getMessage().startsWith("Flag load failed")
+                        && t.getMessage().contains("DEEP") && tooDeep(t.getMessage(), 257));
 
-        // --- [B2] an Error inside a Flag op must not leave the CPU running ---
-        // The tree the parser builds for the 100000-term chain, attached directly so that neither
-        // validate() (B18) nor a parser limit added to fix B18 keeps it from reaching the CPU
+        String p256 = "(".repeat(256) + "!A.0" + ")".repeat(256), q256 = "(".repeat(256) + "prev.A.0 | A.0" + ")".repeat(256);
+        check("256 nested parens parse and evaluate on a 1 MiB stack (!A.0 -> 0)",
+                Boolean.FALSE.equals(evalOnFixedStack(p256, cur, prev)));
+        check("two sibling 256-deep groups: nesting depth is per group (0 | 1 -> 1)",
+                Boolean.TRUE.equals(evalOnFixedStack(p256 + " | " + q256, cur, prev)));
+        String p257 = "(" + q256 + ")";
+        check("257 nested parens rejected at column 257", tooDeep(errorOf(() -> FlagExprParser.parse(p257)), 257));
+        check("'1 & ' + 257 nested parens rejected at column 261", tooDeep(errorOf(() -> FlagExprParser.parse("1 & " + p257)), 261));
+        int sibCol = p256.length() + 3 + 257;
+        check("256-deep group | 257-deep group: rejected in the second group (column " + sibCol + ")",
+                tooDeep(errorOf(() -> FlagExprParser.parse(p256 + " | " + p257)), sibCol));
+
+        // 256 levels, each a chain with '!' runs and prev, against a running reference value
+        Random nr = new Random(256);
+        String mixed = "A.0";
+        boolean mv = true;
+        for (int i = 0; i < 256; i++) {
+            switch (nr.nextInt(4)) {
+                case 0 -> mixed = "(1 & " + mixed + ")";
+                case 1 -> mixed = "(" + mixed + " | prev.A.0)";
+                case 2 -> { mixed = "(!" + mixed + " & 1)"; mv = !mv; }
+                default -> { mixed = "(0 | !!!" + mixed + ")"; mv = !mv; }
+            }
+        }
+        check("256 levels of chains, '!' runs and prev evaluate like the reference (" + (mv ? 1 : 0) + ")",
+                Boolean.valueOf(mv).equals(evalOnFixedStack(mixed, cur, prev)));
+        String mixedOver = "(" + mixed + ")";
+        int mixedCol = 0;
+        for (int i = 0, open = 0; mixedCol == 0 && i < mixedOver.length(); i++) {
+            if (mixedOver.charAt(i) == '(' && ++open == 257) mixedCol = i + 1;
+        }
+        int col = mixedCol;
+        check("the same wrapped once more is rejected at its 257th '(' (column " + col + ")",
+                tooDeep(errorOf(() -> FlagExprParser.parse(mixedOver)), col));
+
+        // --- Runs of '!' collapse: an even count cancels, an odd count negates ---
+        String n100k = "!".repeat(100_000), n100k1 = n100k + "!";
+        Object[][] nots = {   // name, expression, value with A.0 = 1 and prev.A.0 = 0
+                {"100000 '!' A.0", n100k + "A.0", true},
+                {"100001 '!' A.0", n100k1 + "A.0", false},
+                {"100000 '!' (0 | A.0)", n100k + "(0 | A.0)", true},
+                {"100001 '!' (0 | A.0)", n100k1 + "(0 | A.0)", false},
+                {"1 & <100001 '!'> prev.A.0 & A.0", "1 & " + n100k1 + "prev.A.0 & A.0", true},
+                {"1 & <100000 '!'> prev.A.0 | 0", "1 & " + n100k + "prev.A.0 | 0", false},
+                {"A.0 & <100000 '!'> (prev.A.0 | 1) & <99999 '!'> prev.A.0",
+                        "A.0 & " + n100k + "(prev.A.0 | 1) & " + "!".repeat(99_999) + "prev.A.0", true},
+                {"! ! !\\t!\\n!A.0 (whitespace inside the run)", "! ! !\t!\n!A.0", false},
+                {"!!!(!!(A.0 & !!!0))", "!!!(!!(A.0 & !!!0))", false},
+                {"0 | !!(!!!!prev.A.0 | !!!!!!0) | !!!!A.0", "0 | !!(!!!!prev.A.0 | !!!!!!0) | !!!!A.0", true},
+        };
+        for (Object[] c : nots) {
+            check("'!' run: " + c[0] + " == " + ((Boolean) c[2] ? 1 : 0) + " (1 MiB stack)",
+                    c[2].equals(evalOnFixedStack((String) c[1], cur, prev)));
+        }
+
+        // --- 100000-term chains with prev operands vs the left-to-right reference ---
+        Random r = new Random(100_000L);
+        int trials = 24, wrong = 0, precDiffers = 0, prevMatters = 0, ones = 0;
+        for (int it = 0; it < trials; it++) {
+            int a = r.nextInt(256), pa = r.nextInt(256);
+            Map<String, byte[]> cm = Map.of("A", new byte[]{(byte) a}), pm = Map.of("A", new byte[]{(byte) pa});
+            // Odd trials: nearly every operator is the identity for its term, so terms far from the end decide
+            boolean far = it % 2 == 1;
+            List<Ast> terms = new ArrayList<>();
+            StringBuilder ops = new StringBuilder();
+            for (int i = 0; i < 100_000; i++) {
+                Ast term = r.nextInt(5) == 0 ? new Lit(r.nextBoolean()) : new Ref("A", r.nextInt(8), r.nextBoolean());
+                for (int k = r.nextInt(3); k > 0; k--) term = new Not(term);
+                if (i > 0) {
+                    boolean v = ref(term, cm, pm, LITTLE, false);
+                    ops.append(far && r.nextInt(1000) != 0 ? (v ? '&' : '|') : (r.nextBoolean() ? '&' : '|'));
+                }
+                terms.add(term);
+            }
+            Seq seq = new Seq(terms, ops.toString());
+            boolean want = ref(seq, cm, pm, LITTLE, false);
+            if (!Boolean.valueOf(want).equals(evalOnFixedStack(print(seq, r), regs(a, 0), regs(pa, 0)))) wrong++;
+            if (ref(seq, cm, pm, LITTLE, true) != want) precDiffers++;
+            if (ref(seq, cm, cm, LITTLE, false) != want) prevMatters++;
+            if (want) ones++;
+        }
+        // The counts guard the generator: precedence and prev must matter in some trials, both results occur
+        check(trials + " random 100000-term chains (prev operands, '!' runs, extra parens) match the left-to-right reference ("
+                        + precDiffers + " differ if '&' bound tighter, " + prevMatters + " if prev read the current registers, "
+                        + ones + " are 1)",
+                wrong == 0 && precDiffers > 0 && prevMatters > 0 && ones > 0 && ones < trials);
+
+        // --- A left-deep BinaryExpr tree in a CPU step ---
+        // The parser now builds one flat chain; this builds the same 100000-term chain pair by pair
+        // as a left-deep BinaryExpr tree, attached directly (validate() never sees it). Evaluating it
+        // must not recurse once per level either.
         FlagExpr head = new ConstExpr(false);
         for (int i = 2; i < 100_000; i++) head = new BinaryExpr('|', head, new ConstExpr(false));
         FlagExpr tree = new BinaryExpr('|', head, new BitRef("A", 0, false));
@@ -698,9 +839,31 @@ public class FlagTest {
         });
         CPU lc = newCpu(0x01, 1, lf, LITTLE, new FlagOp("LONG"), new IncReg("PC"), new End());
         Throwable err = onFixedStack(lc::step);
-        boolean halted = lc.isHalted() && lc.cu.getState() == CUState.HALT;
-        onFixedStack(lc::step);   // with the bug this runs IncReg PC, silently skipping the failed Flag
-        knownBug("[B2] 100000-term flag chain in a CPU step: flag computed (F=01), or CPU halted and does not skip ahead",
-                (err == null && f(lc) == 0x01) || (halted && lc.reg.read("PC").equals(buf(0x00))));
+        check("left-deep 100000-term BinaryExpr flag in a CPU step on a 1 MiB stack: F=01, CPU not halted",
+                err == null && f(lc) == 0x01 && !lc.isHalted() && lc.cu.getState() != CUState.HALT);
+        onFixedStack(lc::step);
+        check("left-deep BinaryExpr flag: the next step runs IncReg PC (PC=01)", lc.reg.read("PC").equals(buf(0x01)));
+
+        // --- An Error inside a flag expression halts the CPU like a fault ---
+        StackOverflowError boom = new StackOverflowError("synthetic flag overflow");
+        Flags ef = new Flags();
+        ef.define(new FlagDefinition("BOOM", "A.0", "F", 0) {
+            @Override
+            public FlagExpr getExpr() {
+                return new FlagExpr() {
+                    boolean eval(Registers c, Registers p, Endianness e) { throw boom; }
+                };
+            }
+        });
+        CPU ec = newCpu(0x01, 1, ef, LITTLE, new FlagOp("BOOM"), new IncReg("PC"), new End());
+        Throwable got = thrown(ec::step);
+        ec.step();
+        check("Error in a flag expression: rethrown as the same instance, CPU and CU halted, next step doesn't skip ahead (PC=00)",
+                got == boom && ec.isHalted() && ec.cu.getState() == CUState.HALT && ec.reg.read("PC").equals(buf(0x00)));
+    }
+
+    private static boolean tooDeep(String m, int column) {
+        return m != null && m.contains("nested too deeply") && m.contains("max 256")
+                && m.matches("(?s).*column " + column + "\\b.*");
     }
 }

@@ -30,6 +30,10 @@ class FetchNext extends MicroOp {
         if (pc == null || ir == null) {
             throw new IllegalArgumentException("PC/IR cannot be null");
         }
+        // The IR grows on fetch, so a shared register could never be written back as PC
+        if (pc.equals(ir)) {
+            throw new IllegalArgumentException("FetchNext: pc and ir must be different registers (both " + pc + ")");
+        }
         this.pcReg = pc;
         this.irReg = ir;
     }
@@ -114,83 +118,57 @@ class DecReg extends MicroOp {
     }
 }
 
-class AndReg extends MicroOp {
+/** r1 = r1 OP r2, byte by byte; both registers must have the same size. */
+abstract class BitwiseRegOp extends MicroOp {
     private String r1, r2;
 
+    BitwiseRegOp(String r1, String r2) {
+        if (r1 == null || r2 == null) {
+            throw new IllegalArgumentException("Registers cannot be null");
+        }
+        this.r1 = r1;
+        this.r2 = r2;
+    }
+
+    abstract int apply(int a, int b);
+
+    public void execute(CPU cpu) {
+        Buffer a = cpu.reg.read(r1);
+        Buffer b = cpu.reg.read(r2);
+
+        if (a.getSize() != b.getSize()) {
+            throw new RuntimeException("Register size mismatch: " + r1 + " (" + a.getSize() + " bytes) vs "
+                    + r2 + " (" + b.getSize() + " bytes)");
+        }
+
+        for (int i = 0; i < a.getSize(); i++) {
+            a.setByte((byte) apply(a.getByte(i), b.getByte(i)), i);
+        }
+
+        cpu.reg.write(r1, a);
+    }
+}
+
+class AndReg extends BitwiseRegOp {
     public AndReg(String r1, String r2) {
-        if (r1 == null || r2 == null) {
-            throw new IllegalArgumentException("Registers cannot be null");
-        }
-        this.r1 = r1;
-        this.r2 = r2;
+        super(r1, r2);
     }
 
-    public void execute(CPU cpu) {
-        Buffer a = cpu.reg.read(r1);
-        Buffer b = cpu.reg.read(r2);
-
-        if (a.getSize() != b.getSize()) {
-            throw new RuntimeException("Register size mismatch");
-        }
-
-        for (int i = 0; i < a.getSize(); i++) {
-            a.setByte((byte) (a.getByte(i) & b.getByte(i)), i);
-        }
-
-        cpu.reg.write(r1, a);
-    }
+    int apply(int a, int b) { return a & b; }
 }
 
-class OrReg extends MicroOp {
-    private String r1, r2;
-
+class OrReg extends BitwiseRegOp {
     public OrReg(String r1, String r2) {
-        if (r1 == null || r2 == null) {
-            throw new IllegalArgumentException("Registers cannot be null");
-        }
-        this.r1 = r1;
-        this.r2 = r2;
+        super(r1, r2);
     }
 
-    public void execute(CPU cpu) {
-        Buffer a = cpu.reg.read(r1);
-        Buffer b = cpu.reg.read(r2);
-
-        if (a.getSize() != b.getSize()) {
-            throw new RuntimeException("Register size mismatch");
-        }
-
-        for (int i = 0; i < a.getSize(); i++) {
-            a.setByte((byte) (a.getByte(i) | b.getByte(i)), i);
-        }
-
-        cpu.reg.write(r1, a);
-    }
+    int apply(int a, int b) { return a | b; }
 }
 
-class XorReg extends MicroOp {
-    private String r1, r2;
-
+class XorReg extends BitwiseRegOp {
     public XorReg(String r1, String r2) {
-        if (r1 == null || r2 == null) {
-            throw new IllegalArgumentException("Registers cannot be null");
-        }
-        this.r1 = r1;
-        this.r2 = r2;
+        super(r1, r2);
     }
 
-    public void execute(CPU cpu) {
-        Buffer a = cpu.reg.read(r1);
-        Buffer b = cpu.reg.read(r2);
-
-        if (a.getSize() != b.getSize()) {
-            throw new RuntimeException("Register size mismatch");
-        }
-
-        for (int i = 0; i < a.getSize(); i++) {
-            a.setByte((byte) (a.getByte(i) ^ b.getByte(i)), i);
-        }
-
-        cpu.reg.write(r1, a);
-    }
+    int apply(int a, int b) { return a ^ b; }
 }

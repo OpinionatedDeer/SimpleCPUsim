@@ -1,6 +1,11 @@
 package sim;
 
+import java.io.IOException;
+import java.math.BigInteger;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static sim.Check.*;
@@ -32,7 +37,31 @@ public class YamlUtilTest {
         return true;
     }
 
-    public static void main(String[] args) {
+    private static Path dir;
+
+    private static String file(String content) {
+        try {
+            Path p = Files.createTempFile(dir, "y", ".yaml");
+            Files.writeString(p, content);
+            return p.toString();
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /** The value of section v in a file holding content, or null if loading throws. */
+    private static Object v(String content) {
+        String path = file(content);
+        Object[] out = {null};
+        return thrown(() -> out[0] = YamlUtil.loadSection(path, "v")) == null ? out[0] : null;
+    }
+
+    private static String loadError(String content) {
+        String path = file(content);
+        return errorOf(() -> YamlUtil.loadSection(path, "v"));
+    }
+
+    public static void main(String[] args) throws IOException {
         System.out.println("=== YamlUtilTest ===");
 
         // --- parseByte: accepted forms ---
@@ -67,6 +96,11 @@ public class YamlUtilTest {
                 rejects("99999999999", "99999999999", null) && rejects(99999999999L, "99999999999", null)
                         && rejects("0xFFFFFFFF", "0xFFFFFFFF", null));
         check("negative hex rejected", rejects("0x-1", "0x-1", null));
+        check("only ASCII decimal or 0x hex: signs after 0x and non-ASCII digits are invalid",
+                rejects("0x+1F", "0x+1F", "invalid") && rejects("+0x1F", "+0x1F", "invalid")
+                        && rejects("\u0663", "\u0663", "invalid") && rejects("\uFF11\uFF12", "\uFF11\uFF12", "invalid"));
+        check("well-formed but huge numbers are out of range, not invalid",
+                rejects("99999999999", "99999999999", "out of range") && rejects("0xFFFFFFFF", "0xFFFFFFFF", "out of range"));
 
         // --- requireString ---
         check("requireString returns the value", "A".equals(YamlUtil.requireString(map("name", "A"), "name", "register #1")));
@@ -83,6 +117,18 @@ public class YamlUtilTest {
         check("non-string (list) rejected",
                 throwsOn(() -> YamlUtil.requireString(map("name", java.util.List.of("A")), "name", "c")));
 
+        // A missing key and a null value both read as missing; any other non-string is a type error
+        String sMissing = errorOf(() -> YamlUtil.requireString(new HashMap<>(), "name", "register #1"));
+        String sNull = errorOf(() -> YamlUtil.requireString(map("name", null), "name", "register #1"));
+        String sType = errorOf(() -> YamlUtil.requireString(map("reg", 5), "reg", "flag Z target"));
+        String sEmpty = errorOf(() -> YamlUtil.requireString(map("name", ""), "name", "register #1"));
+        check("requireString: missing key and null value say missing",
+                hasAll(sMissing, "missing 'name'") && hasAll(sNull, "missing 'name'"));
+        check("requireString: wrong type says must be a string and shows the value, not missing",
+                hasAll(sType, "flag Z target", "'reg'", "must be a string", "5") && !sType.contains("missing"));
+        check("requireString: empty string says must not be empty, not missing",
+                hasAll(sEmpty, "'name'", "empty") && !sEmpty.contains("missing"));
+
         // --- requireInt ---
         check("requireInt returns the value",
                 YamlUtil.requireInt(map("size", 2), "size", "register A") == 2
@@ -96,6 +142,70 @@ public class YamlUtilTest {
         check("float / boolean size rejected with context",
                 hasAll(errorOf(() -> YamlUtil.requireInt(map("size", 2.5), "size", "register A")), "register A", "'size'")
                         && hasAll(errorOf(() -> YamlUtil.requireInt(map("size", true), "size", "register A")), "register A", "'size'"));
+
+        // Missing / null, wrong type and out of int range are three different errors; range checks are the caller's
+        String iMissing = errorOf(() -> YamlUtil.requireInt(new HashMap<>(), "size", "register A"));
+        String iNull = errorOf(() -> YamlUtil.requireInt(map("size", null), "size", "register A"));
+        String iType = errorOf(() -> YamlUtil.requireInt(map("size", "2"), "size", "register A"));
+        check("requireInt: missing key and null value say missing",
+                hasAll(iMissing, "missing 'size'") && hasAll(iNull, "missing 'size'"));
+        check("requireInt: string \"2\" says must be an integer, not missing",
+                hasAll(iType, "register A", "'size'", "must be an integer", "2") && !iType.contains("missing"));
+        String iLong = errorOf(() -> YamlUtil.requireInt(map("size", 99999999999L), "size", "register A"));
+        String iBig = errorOf(() -> YamlUtil.requireInt(map("size", new BigInteger("99999999999999999999")), "size", "register A"));
+        check("requireInt: Long / BigInteger say out of int range with the value, not must be an integer",
+                hasAll(iLong, "register A", "'size'", "int range", "99999999999") && !iLong.contains("must be")
+                        && hasAll(iBig, "register A", "'size'", "int range", "99999999999999999999") && !iBig.contains("must be"));
+        check("requireInt returns int extremes and negatives unchanged",
+                YamlUtil.requireInt(map("n", Integer.MAX_VALUE), "n", "c") == Integer.MAX_VALUE
+                        && YamlUtil.requireInt(map("n", Integer.MIN_VALUE), "n", "c") == Integer.MIN_VALUE
+                        && YamlUtil.requireInt(map("n", -1), "n", "c") == -1);
+
+        // --- loadSection: integer resolution ---
+        dir = Files.createTempDirectory("simyamlutil");
+        check("unquoted 010 is Integer 10, quoted \"010\" stays a string",
+                Integer.valueOf(10).equals(v("v: 010\n")) && "010".equals(v("v: \"010\"\n")) && "010".equals(v("v: '010'\n")));
+        check("0x hex is an Integer, digits in either case",
+                Integer.valueOf(255).equals(v("v: 0xFF\n")) && Integer.valueOf(0xAB).equals(v("v: 0xAb\n"))
+                        && Integer.valueOf(0xAB).equals(v("v: 0xaB\n")));
+        check("decimal with sign is an Integer", Integer.valueOf(5).equals(v("v: +5\n")) && Integer.valueOf(-7).equals(v("v: -7\n")));
+        check("0b101, 1_0, 1:30, 0o10 and 0XAb stay strings",
+                "0b101".equals(v("v: 0b101\n")) && "1_0".equals(v("v: 1_0\n")) && "1:30".equals(v("v: 1:30\n"))
+                        && "0o10".equals(v("v: 0o10\n")) && "0XAb".equals(v("v: 0XAb\n")));
+        check("integers inside a flow list resolve the same way", List.of(10, 16, 171, "0b1").equals(v("v: [010, 0x10, 0xAb, 0b1]\n")));
+        check("Integer up to int range, then Long, then BigInteger",
+                Integer.valueOf(Integer.MAX_VALUE).equals(v("v: 2147483647\n"))
+                        && Integer.valueOf(Integer.MIN_VALUE).equals(v("v: -2147483648\n"))
+                        && Long.valueOf(2147483648L).equals(v("v: 2147483648\n"))
+                        && Long.valueOf(0xFFFFFFFFL).equals(v("v: 0xFFFFFFFF\n"))
+                        && new BigInteger("99999999999999999999").equals(v("v: 99999999999999999999\n")));
+        check("other scalar types unchanged: float, bool, null",
+                Double.valueOf(1.5).equals(v("v: 1.5\n")) && Boolean.TRUE.equals(v("v: true\n"))
+                        && thrown(() -> YamlUtil.loadSection(file("v:\n"), "v")) == null && v("v:\n") == null);
+        check("explicit !!int 0b101 rejected", hasAll(loadError("v: !!int 0b101\n"), "0b101", "decimal or 0x hex"));
+        check("explicit !!int 010 is decimal 10", Integer.valueOf(10).equals(v("v: !!int 010\n")));
+
+        // --- loadSection: structure ---
+        check("duplicate top-level key rejected", hasAll(loadError("v: 1\nv: 2\n"), "duplicate key v"));
+        check("duplicate nested key rejected", hasAll(loadError("v: {a: 1, a: 2}\n"), "duplicate key a"));
+        check("1 and 0x01 as keys of one map are duplicates", hasAll(loadError("v: {1: a, 0x01: b}\n"), "duplicate key 1"));
+        check("merge key << merges, explicit keys override",
+                Map.of("x", 1, "y", 2).equals(v("b: &b {x: 1}\nv: {<<: *b, y: 2}\n"))
+                        && Map.of("x", 3).equals(v("b: &b {x: 1}\nv: {<<: *b, x: 3}\n")));
+        check("alias reuses a node", List.of(1, 2).equals(v("b: &b [1, 2]\nv: *b\n")));
+        check("empty file or absent section: missing section",
+                hasAll(loadError(""), "Missing 'v' section") && hasAll(loadError("w: 1\n"), "Missing 'v' section"));
+        check("top-level list or scalar: top level must be a map with the section",
+                hasAll(loadError("- v\n"), "top level must be a map", "'v'", "a list")
+                        && hasAll(loadError("v\n"), "top level must be a map", "'v'"));
+        String gone = dir.resolve("gone.yaml").toString();
+        check("missing file says file not found and names it",
+                hasAll(errorOf(() -> YamlUtil.loadSection(gone, "v")), "file not found", "gone.yaml"));
+        check("a directory is reported as unreadable and named",
+                hasAll(errorOf(() -> YamlUtil.loadSection(dir.toString(), "v")), "cannot read file", dir.toString()));
+        String intList = loadError("v: !!int [1]\n");
+        check("explicit !!int on a list is a YAML error, not a cast error",
+                hasAll(intList, "!!int must be a plain scalar") && !intList.contains("cannot be cast"));
 
         finish("YAMLUTIL");
     }

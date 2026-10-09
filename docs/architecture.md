@@ -20,11 +20,13 @@
    then runs the next micro-op.
 3. Multi-byte opcodes are built by registering microcode for each prefix: e.g. `[]` -> fetch, `[0x80]` -> fetch,
    `[0x80, 0x50]` -> the real instruction, which ends with `ClearIR`.
-4. No microcode for the current IR -> fault -> halt.
+4. Missing instruction register, no microcode for the current IR, or any exception/error in a micro-op -> fault -> halt.
+   The instruction register is `IR` unless set with `CPU.setInstructionRegister`.
 5. `End` halts. Faults halt. Halt is permanent until a fresh CPU/copy is used.
 
 ## History / prev
-- `ControlUnit.step` calls `cpu.snapshotPrev()` before every non-Flag micro-op.
+- `ControlUnit.step` calls `cpu.snapshotPrev()` before every non-Flag micro-op, and before the very first
+  micro-op even if it is a Flag op (so prev never aliases the live registers).
 - `prev.REG.BIT` in flag expressions reads that snapshot.
 - Before the first step, prev == current.
 

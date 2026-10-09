@@ -126,6 +126,11 @@ public class MicroOpTest {
 
     private static String tag(Endianness e) { return e == BE ? "BE" : "LE"; }
 
+    /** msg names register reg with its size n next to it, e.g. "ACC (1 bytes)". */
+    private static boolean namesSize(String msg, String reg, int n) {
+        return msg != null && msg.matches("(?s).*\\b" + reg + "\\W+" + n + "\\b.*");
+    }
+
     private static String name(MicroOp op) { return op.getClass().getSimpleName(); }
 
     /** check() that also prints how many cases failed. */
@@ -338,23 +343,20 @@ public class MicroOpTest {
         check("FetchNext fault keeps PC = 01 and IR = [10]",
                 fc.reg.read("PC").equals(buf(0x01)) && fc.reg.read("IR").equals(buf(0x10)));
 
-        // --- FetchNext with pc == ir ---
-        String pcIsIr = tempYaml("microcode:\n  []:\n    - {type: FetchNext, pc: PC, ir: PC}\n");
-        Registers pr = new Registers();
-        pr.addReg("PC", 1);
-        pr.addReg("IR", 0);
-        Memory pm = new Memory();
-        pm.write(buf(0x00), buf(0x05));
-        CPU pcpu = new CPU(pm, pr, new ControlUnit(), LE);
-        String loadMsg = errorOf(() -> MicroCodeLoader.load(pcIsIr, pcpu.cu));
-        if (loadMsg == null) {
-            pcpu.start();
-            thrown(pcpu::step);
-        }
-        check("FetchNext pc == ir is rejected at load or halts the CPU", loadMsg != null || pcpu.isHalted());
-        knownBug("[B5] FetchNext pc == ir: rejected at load with context, or the fault halts with PC still 1 byte",
-                loadMsg != null ? loadMsg.matches("(?is).*(FetchNext|\\bpc\\b|\\bir\\b).*")
-                        : pcpu.isHalted() && pcpu.reg.read("PC").getSize() == 1);
+        // --- FetchNext with pc == ir is rejected when the op is built ---
+        Throwable pcIr = thrown(() -> new FetchNext("PC", "PC"));
+        check("FetchNext(PC, PC) rejected by the constructor, naming the register",
+                pcIr instanceof IllegalArgumentException && pcIr.getMessage() != null && pcIr.getMessage().contains("PC"));
+        String emptyKey = tempYaml("microcode:\n  []:\n    - {type: FetchNext, pc: PC, ir: PC}\n");
+        String loadMsg = errorOf(() -> MicroCodeLoader.load(emptyKey, new ControlUnit()));
+        check("FetchNext pc == ir rejected at load, with instruction [] and micro-op #1 context",
+                loadMsg != null && loadMsg.contains("[]") && loadMsg.contains("#1")
+                        && loadMsg.contains("FetchNext") && loadMsg.contains("PC"));
+        String hexKey = tempYaml("microcode:\n  [0x80, 0x50]:\n    - {type: End}\n"
+                + "    - {type: FetchNext, pc: IR, ir: IR}\n");
+        String hexMsg = errorOf(() -> MicroCodeLoader.load(hexKey, new ControlUnit()));
+        check("FetchNext pc == ir load error names instruction 8050H, micro-op #2 and the register",
+                hexMsg != null && hexMsg.contains("8050H") && hexMsg.contains("#2") && hexMsg.contains("IR"));
 
         // --- And / Or / Xor vs BigInteger on random 1..4-byte values ---
         MicroOp[] bitOps = {new AndReg("A", "B"), new OrReg("A", "B"), new XorReg("A", "B")};
@@ -400,8 +402,9 @@ public class MicroOpTest {
         // --- Bitwise size mismatch ---
         for (MicroOp op : bitOps) {
             CPU c = cpuWith(LE, buf(0x12, 0x34), buf(0xFF));
-            check(name(op) + " rejects r1 wider than r2, r1 unchanged",
-                    throwsOn(() -> op.execute(c)) && c.reg.read("A").equals(buf(0x12, 0x34)));
+            String msg = errorOf(() -> op.execute(c));
+            check(name(op) + " rejects r1 wider than r2, naming A (2 bytes) and B (1 byte), r1 unchanged",
+                    namesSize(msg, "A", 2) && namesSize(msg, "B", 1) && c.reg.read("A").equals(buf(0x12, 0x34)));
         }
         for (MicroOp op : new MicroOp[] {new AndReg("ACC", "WIDE"), new OrReg("ACC", "WIDE"), new XorReg("ACC", "WIDE")}) {
             CPU c = machine(LE, 0x10);
@@ -413,8 +416,8 @@ public class MicroOpTest {
             check(name(op) + " ACC(1), WIDE(2) faults and halts, ACC unchanged",
                     msg != null && c.isHalted() && c.cu.getState() == CUState.HALT
                             && c.reg.read("ACC").equals(buf(0x5A)));
-            knownBug("[B6] " + name(op) + " size-mismatch fault names both registers",
-                    msg != null && msg.contains("ACC") && msg.contains("WIDE"));
+            check(name(op) + " size-mismatch fault names ACC (1 byte) and WIDE (2 bytes)",
+                    namesSize(msg, "ACC", 1) && namesSize(msg, "WIDE", 2));
         }
 
         // --- Missing registers: the error names the register ---

@@ -8,16 +8,16 @@
   Loader, E2E).
 - Helper: `sim.Check` — `check(name, cond)`, `knownBug(name, cond)`, `throwsOn(runnable)`, `errorOf(runnable)`,
   `thrown(runnable)` (any `Throwable`, for escaping `Error`s), `buf(int...)`, `finish(suite)`.
-- `knownBug` is a strict expected failure: `cond` is the correct behaviour of a confirmed bug (ids `[B1]`..`[B18]`
-  in `known-issues.md`). `XFAIL` while the bug exists; `XPASS` fails the suite once it's fixed, so the line gets
-  turned into a `check`. Conditions accept any reasonable fix (e.g. "load throws OR value is decimal").
-- Randomized tests use fixed seeds. Every suite runs in about a second.
+- `knownBug` is a strict expected failure: `cond` is the correct behaviour of a confirmed bug (id `[Bn]`,
+  listed in `known-issues.md`). `XFAIL` while the bug exists; `XPASS` fails the suite once it's fixed, so the line
+  gets turned into a `check`. Conditions accept any reasonable fix. B1-B18 are fixed; none are open.
+- Randomized tests use fixed seeds. Every suite runs in a few seconds at most.
 - `YamlTest` only prints (library smoke test).
 
 | Test | Covers |
 |---|---|
 | `BufferTest` | bounds in both endiannesses with no side effects, getBit/setBit vs a BigInteger reference, copy/no-aliasing, hex/bin strings, equals/hashCode |
-| `YamlUtilTest` | parseByte accepted forms and errors with context, requireString/requireInt |
+| `YamlUtilTest` | parseByte accepted forms and errors with context, requireString/requireInt, loadSection (decimal/0x-only ints, duplicate keys, missing file, non-map top level) |
 | `MemoryTest` | multi-byte cells, address width, copies in/out, overwrite, copy independence, random writes vs a reference map |
 | `RegistersTest` | copy semantics, clearReg to declared size, IR growth, transfer bounds and overlap (vs System.arraycopy) |
 | `MicroOpTest` | exhaustive 16-bit Inc/Dec both endiannesses, 3-4 byte carry chains, PC wrap, And/Or/Xor vs BigInteger, self-aliasing, multi-byte fetch |

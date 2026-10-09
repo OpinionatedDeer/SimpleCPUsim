@@ -221,7 +221,8 @@ public class E2ETest {
         section("copy between IncReg and its flags", E2ETest::copyMidInstruction);
         section("random programs vs reference", E2ETest::randomPrograms);
         section("undo history replay", E2ETest::undoReplay);
-        section("instruction register not named IR", E2ETest::noIrRegister);
+        section("instruction register INSTR (HALT only)", E2ETest::noIrRegister);
+        section("instruction register INS (full ISA)", E2ETest::insRegister);
         finish("E2E");
     }
 
@@ -347,12 +348,12 @@ public class E2ETest {
         cpu.start();
         for (int i = 0; i < 10; i++) cpu.step();               // inside the second INC A
         cpu.halt();
-        String regsAtHalt = dump(cpu.reg);
+        check("external halt() mid-instruction sets the control unit to HALT at once, without another step",
+                cpu.cu.getState() == CUState.HALT && cpu.isHalted() && !cpu.isRunning());
+        String atHalt = state(cpu);
         String resumed = outcome(() -> { cpu.start(); cpu.step(); cpu.run(); });
-        check("external halt() is sticky: start()/step()/run() change no register (" + resumed + ")",
-                resumed.equals("halted") && dump(cpu.reg).equals(regsAtHalt) && cpu.isHalted() && !cpu.isRunning());
-        knownBug("[B3] after an external halt() and a step(), the control unit reports HALT",
-                cpu.cu.getState() == CUState.HALT);
+        check("external halt() is sticky: start()/step()/run() change nothing, control unit stays HALT (" + resumed + ")",
+                resumed.equals("halted") && state(cpu).equals(atHalt) && cpu.isHalted() && !cpu.isRunning());
     }
 
     // --- Faults halt the program for good ---
@@ -468,21 +469,94 @@ public class E2ETest {
                 diverged == 0 && replays > 0);
     }
 
-    // --- A machine whose instruction register is not called IR ---
-    private static void noIrRegister() {
+    // --- A HALT-only machine whose instruction register is called INSTR ---
+    private static CPU instrCpu() {
         Registers regs = new Registers();
         RegisterLoader.loadRegistersFromYaml(DIR + "registers_no_ir.yaml", regs);
         ControlUnit cu = new ControlUnit();
         MicroCodeLoader.load(DIR + "microcode_no_ir.yaml", cu);
         Memory mem = new Memory();
         mem.write(buf(0x00), buf(0xFF));
-        CPU[] cpu = {null};
-        Throwable rejected = thrown(() -> cpu[0] = new CPU(mem, regs, cu, LITTLE));
-        if (cpu[0] != null) {
-            cpu[0].start();
-            for (int i = 0; i < 5 && cpu[0].isRunning(); i++) thrown(cpu[0]::step);
+        return new CPU(mem, regs, cu, LITTLE);
+    }
+
+    private static void noIrRegister() {
+        CPU cpu = instrCpu();
+        cpu.start();
+        Throwable first = thrown(cpu::step);
+        String msg = first instanceof RuntimeException ? String.valueOf(first.getMessage()) : "";
+        check("INSTR machine (no setter): the first step() faults, instruction register IR not found",
+                msg.contains("instruction register IR") && msg.contains("not found"));
+        check("... and halts: not running, control unit HALT, no step counted, PC and INSTR untouched",
+                cpu.isHalted() && !cpu.isRunning() && cpu.cu.getState() == CUState.HALT && cpu.getIteration().signum() == 0
+                        && cpu.reg.read("PC").equals(buf(0x00)) && cpu.reg.read("INSTR").getSize() == 0);
+        String atFault = state(cpu);
+        String again = outcome(() -> { cpu.step(); cpu.run(); });
+        check("... later step()/run() don't fault again and change nothing (" + again + ")",
+                again.equals("halted") && state(cpu).equals(atFault));
+
+        CPU named = instrCpu();
+        named.setInstructionRegister("INSTR");
+        String result = outcome(named::run);
+        check("INSTR machine with setInstructionRegister(\"INSTR\") runs HALT: PC=01, INSTR empty, 3 steps (" + result + ")",
+                result.equals("halted") && named.isHalted() && named.cu.getState() == CUState.HALT
+                        && named.reg.read("PC").equals(buf(0x01)) && named.reg.read("INSTR").getSize() == 0
+                        && named.getIteration().intValue() == 3);
+    }
+
+    // --- The full ISA with its instruction register named INS (registers_ins.yaml, microcode_ins.yaml) ---
+    /** INS machine with PC, A, B, F as in registers_<e>.yaml and PROGRAM in memory (1-byte cells). */
+    private static CPU insCpu(Endianness e) {
+        Registers regs = new Registers();
+        RegisterLoader.loadRegistersFromYaml(DIR + "registers_ins.yaml", regs);
+        Flags flags = new Flags();
+        FlagLoader.load(DIR + "flags.yaml", flags, regs);
+        ControlUnit cu = new ControlUnit();
+        MicroCodeLoader.load(DIR + "microcode_ins.yaml", cu, flags);
+        CPU cpu = new CPU(new Memory(), regs, cu, flags, e);
+        CPU fixture = load(e, 1);
+        for (String r : List.of("PC", "A", "B", "F")) cpu.reg.write(r, fixture.reg.read(r));
+        writeProgram(cpu, 1, PROGRAM);
+        return cpu;
+    }
+
+    /** state() with INS reported as IR (both sort between F and PC), to compare with the IR machine. */
+    private static String stateAsIR(CPU c) {
+        return state(c).replace("INS=", "IR=");
+    }
+
+    private static void insRegister() {
+        for (Endianness e : Endianness.values()) {
+            CPU ran = handCpu(e, 1);
+            outcome(ran::run);
+            String want = state(ran);
+
+            CPU unset = insCpu(e);
+            check(e + ": INS machine: instruction register defaults to IR", unset.getInstructionRegister().equals("IR"));
+            String msg = errorOf(unset::run);
+            check(e + ": ... without the setter, run() halts on the first step with a fault naming IR",
+                    msg != null && msg.contains("instruction register IR") && msg.contains("not found")
+                            && unset.isHalted() && unset.cu.getState() == CUState.HALT && unset.getIteration().signum() == 0
+                            && regs(unset).equals("PC=00FA A=FFFE B=0103 F=00"));
+
+            CPU cpu = insCpu(e);
+            cpu.setInstructionRegister("INS");
+            CPU early = cpu.copy();
+            String result = outcome(cpu::run);
+            check(e + ": ... after setInstructionRegister(\"INS\"), run() ends in the IR machine's final state (" + result + ")",
+                    result.equals("halted") && cpu.getInstructionRegister().equals("INS") && stateAsIR(cpu).equals(want));
+
+            CPU mid = insCpu(e);
+            mid.setInstructionRegister("INS");
+            mid.start();
+            for (int i = 0; i < 30; i++) mid.step();     // inside XOR, between its Flag ops
+            CPU midCopy = mid.copy();
+            boolean copied = early.getInstructionRegister().equals("INS") && midCopy.getInstructionRegister().equals("INS")
+                    && state(midCopy).equals(state(mid)) && !midCopy.cu.isInstructionDone();
+            String runs = outcome(early::run) + ", " + outcome(() -> stepToEnd(midCopy)) + ", " + outcome(mid::run);
+            check(e + ": ... copy() before any step and after 30 steps keeps INS and reaches the same end (" + runs + ")",
+                    copied && runs.equals("halted, halted, halted")
+                            && stateAsIR(early).equals(want) && stateAsIR(midCopy).equals(want) && stateAsIR(mid).equals(want));
         }
-        knownBug("[B1] a CPU without an 'IR' register is rejected or ends halted (control unit HALT), not faulting on every step",
-                rejected instanceof RuntimeException || cpu[0].isHalted() && cpu[0].cu.getState() == CUState.HALT);
     }
 }

@@ -1,11 +1,9 @@
 package sim;
 
-import org.yaml.snakeyaml.Yaml;
-
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.util.*;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 public class MicroCodeLoader {
 
@@ -19,26 +17,25 @@ public class MicroCodeLoader {
             throw new IllegalArgumentException("File path and ControlUnit cannot be null");
         }
 
-        try (InputStream input = Files.newInputStream(Paths.get(filePath))) {
-            Yaml yaml = new Yaml();
-            @SuppressWarnings("unchecked")
-            Map<String, Object> data = yaml.load(input);
-
-            if (data == null || !data.containsKey("microcode")) {
-                throw new RuntimeException("Missing 'microcode' section in YAML");
-            }
-
-            Object mcObj = data.get("microcode");
+        try {
+            Object mcObj = YamlUtil.loadSection(filePath, "microcode");
             if (!(mcObj instanceof Map)) {
                 throw new RuntimeException("'microcode' must be a map");
             }
-            @SuppressWarnings("unchecked")
-            Map<Object, Object> microcode = (Map<Object, Object>) mcObj;
+            Map<?, ?> microcode = (Map<?, ?>) mcObj;
 
-            for (Map.Entry<Object, Object> entry : microcode.entrySet()) {
+            // Different keys (0x01, [1], "0x01") can spell the same instruction
+            Set<Buffer> seen = new HashSet<>();
 
-                String ctx = "instruction " + entry.getKey();
-                Buffer instruction = parseInstruction(entry.getKey(), ctx);
+            for (Map.Entry<?, ?> entry : microcode.entrySet()) {
+
+                Object key = entry.getKey();
+                Buffer instruction = parseInstruction(key, "instruction " + key);
+                String ctx = "instruction " + describe(instruction);
+
+                if (!seen.add(instruction)) {
+                    throw new RuntimeException(ctx + ": defined twice");
+                }
 
                 Object opsObj = entry.getValue();
                 if (!(opsObj instanceof List)) {
@@ -78,31 +75,31 @@ public class MicroCodeLoader {
 
         switch (type) {
             case "FetchNext":
-                return new FetchNext(
+                return create(ctx, FetchNext::new,
                         YamlUtil.requireString(opMap, "pc", ctx),
                         YamlUtil.requireString(opMap, "ir", ctx));
 
             case "IncReg":
-                return new IncReg(YamlUtil.requireString(opMap, "reg", ctx));
+                return create(ctx, IncReg::new, YamlUtil.requireString(opMap, "reg", ctx));
 
             case "DecReg":
-                return new DecReg(YamlUtil.requireString(opMap, "reg", ctx));
+                return create(ctx, DecReg::new, YamlUtil.requireString(opMap, "reg", ctx));
 
             case "ClearIR":
-                return new ClearIR(YamlUtil.requireString(opMap, "ir", ctx));
+                return create(ctx, ClearIR::new, YamlUtil.requireString(opMap, "ir", ctx));
 
             case "AndReg":
-                return new AndReg(
+                return create(ctx, AndReg::new,
                         YamlUtil.requireString(opMap, "r1", ctx),
                         YamlUtil.requireString(opMap, "r2", ctx));
 
             case "OrReg":
-                return new OrReg(
+                return create(ctx, OrReg::new,
                         YamlUtil.requireString(opMap, "r1", ctx),
                         YamlUtil.requireString(opMap, "r2", ctx));
 
             case "XorReg":
-                return new XorReg(
+                return create(ctx, XorReg::new,
                         YamlUtil.requireString(opMap, "r1", ctx),
                         YamlUtil.requireString(opMap, "r2", ctx));
 
@@ -111,7 +108,7 @@ public class MicroCodeLoader {
                 if (flags != null && !flags.has(flagName)) {
                     throw new RuntimeException(ctx + ": flag not defined: " + flagName);
                 }
-                return new FlagOp(flagName);
+                return create(ctx, FlagOp::new, flagName);
 
             case "End":
                 return new End();
@@ -119,6 +116,29 @@ public class MicroCodeLoader {
             default:
                 throw new RuntimeException(ctx + ": unknown micro-op type");
         }
+    }
+
+    // The fields are read (and checked) before create() is called, so only a
+    // constructor's own error is wrapped with the instruction and micro-op context.
+    private static MicroOp create(String ctx, Function<String, MicroOp> ctor, String field) {
+        return create(ctx, () -> ctor.apply(field));
+    }
+
+    private static MicroOp create(String ctx, BiFunction<String, String, MicroOp> ctor, String f1, String f2) {
+        return create(ctx, () -> ctor.apply(f1, f2));
+    }
+
+    private static MicroOp create(String ctx, Supplier<MicroOp> ctor) {
+        try {
+            return ctor.get();
+        } catch (RuntimeException e) {
+            throw new RuntimeException(ctx + ": " + e.getMessage(), e);
+        }
+    }
+
+    /** Same format as the control unit's faults: 8050H, or [] (empty). */
+    private static String describe(Buffer instruction) {
+        return instruction.getSize() == 0 ? "[] (empty)" : instruction.toHexString();
     }
 
     private static Buffer parseInstruction(Object key, String ctx) {

@@ -1,10 +1,5 @@
 package sim;
 
-import org.yaml.snakeyaml.Yaml;
-
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 
@@ -19,67 +14,58 @@ public class FlagLoader {
             throw new IllegalArgumentException("File path, Flags and Registers cannot be null");
         }
 
-        try (InputStream input = Files.newInputStream(Paths.get(filePath))) {
-            Yaml yaml = new Yaml();
-            Map<String, Object> data = yaml.load(input);
-
-            if (data == null || !data.containsKey("flags")) {
-                throw new RuntimeException("Missing 'flags' section in YAML");
-            }
-
-            Object flagsObj = data.get("flags");
+        try {
+            Object flagsObj = YamlUtil.loadSection(filePath, "flags");
             if (!(flagsObj instanceof List)) {
                 throw new RuntimeException("'flags' must be a list");
             }
 
-            for (Object obj : (List<?>) flagsObj) {
+            List<?> rawFlags = (List<?>) flagsObj;
+
+            for (int i = 0; i < rawFlags.size(); i++) {
+                Object obj = rawFlags.get(i);
+                String ctx = "flag #" + (i + 1);
 
                 if (!(obj instanceof Map)) {
-                    throw new RuntimeException("Invalid flag entry format");
+                    throw new RuntimeException(ctx + ": invalid flag entry format");
                 }
-                @SuppressWarnings("unchecked")
-                Map<String, Object> flag = (Map<String, Object>) obj;
+                Map<?, ?> flag = (Map<?, ?>) obj;
 
-                Object nameObj = flag.get("name");
-                if (!(nameObj instanceof String) || ((String) nameObj).isEmpty()) {
-                    throw new RuntimeException("Flag missing valid name");
-                }
-                String name = (String) nameObj;
+                String name = YamlUtil.requireString(flag, "name", ctx);
+                ctx = "flag " + name + " (#" + (i + 1) + ")";
 
                 Object exprObj = flag.get("expr");
                 if (exprObj == null) {
-                    throw new RuntimeException("Flag expression missing for: " + name);
+                    throw new RuntimeException(ctx + ": missing 'expr'");
                 }
 
                 Object targetObj = flag.get("target");
                 if (!(targetObj instanceof Map)) {
-                    throw new RuntimeException("Flag target must be a map {reg, bit} for: " + name);
+                    throw new RuntimeException(ctx + ": 'target' must be a map {reg, bit}");
                 }
                 Map<?, ?> target = (Map<?, ?>) targetObj;
 
-                Object regObj = target.get("reg");
-                Object bitObj = target.get("bit");
-                if (!(regObj instanceof String)) {
-                    throw new RuntimeException("Flag target reg missing for: " + name);
-                }
-                if (!(bitObj instanceof Integer)) {
-                    throw new RuntimeException("Flag target bit must be an integer for: " + name);
-                }
+                String reg = YamlUtil.requireString(target, "reg", ctx + " target");
+                int bit = YamlUtil.requireInt(target, "bit", ctx + " target");
 
                 FlagDefinition def;
                 try {
-                    def = new FlagDefinition(name, exprObj.toString(), (String) regObj, (Integer) bitObj);
+                    def = new FlagDefinition(name, exprObj.toString(), reg, bit);
                 } catch (RuntimeException e) {
-                    throw new RuntimeException("Flag " + name + ": " + e.getMessage(), e);
+                    throw new RuntimeException(ctx + ": " + e.getMessage(), e);
                 }
                 def.validate(registers);
-                flags.define(def);
+                try {
+                    flags.define(def);
+                } catch (RuntimeException e) {
+                    throw new RuntimeException(ctx + ": " + e.getMessage(), e);
+                }
 
-                System.out.println("Added flag: " + name + " -> " + regObj + "." + bitObj);
+                System.out.println("Added flag: " + name + " -> " + reg + "." + bit);
             }
 
         } catch (Exception e) {
-            throw new RuntimeException("Flag loading failed: " + e.getMessage(), e);
+            throw new RuntimeException("Flag load failed: " + e.getMessage(), e);
         }
     }
 }

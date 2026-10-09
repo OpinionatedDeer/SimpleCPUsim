@@ -74,7 +74,7 @@ public class Buffer {
         if (e == null) {
             throw new IllegalArgumentException("Endianness cannot be null");
         }
-        if (bit < 0 || bit >= data.length * 8) {
+        if (bit < 0 || bit >= (long) data.length * 8) {
             throw new IndexOutOfBoundsException("Bit index out of bounds: " + bit);
         }
         return e == Endianness.BIG ? data.length - 1 - bit / 8 : bit / 8;
