@@ -13,7 +13,6 @@
 | `CPU` | Holds `reg`, `memory`, `cu`, `flags`, endianness, running/halted, iteration count, prev-register snapshot. `copy()` for undo. |
 | `Flags`, `FlagDefinition`, `FlagExpr*`, `FlagExprParser` | Flag definitions and the expression parser/evaluator (all in `Flags.java`). |
 | `RegisterLoader`, `MicroCodeLoader`, `FlagLoader` | YAML -> objects. `YamlUtil` holds shared parsing helpers. |
-| `CpuSimulatorUI` | JavaFX UI. Undo via a stack of `CPU.copy()` snapshots. Pending rewrite. |
 
 ## Execution model
 1. IR starts empty. Microcode for `[]` (empty IR) is typically `FetchNext`, which appends memory[PC] to IR and increments PC.
@@ -22,7 +21,7 @@
 3. Multi-byte opcodes are built by registering microcode for each prefix: e.g. `[]` -> fetch, `[0x80]` -> fetch,
    `[0x80, 0x50]` -> the real instruction, which ends with `ClearIR`.
 4. No microcode for the current IR -> fault -> halt.
-5. `End` halts. Faults halt. Halt is permanent until a fresh CPU/copy is used (UI Reset).
+5. `End` halts. Faults halt. Halt is permanent until a fresh CPU/copy is used.
 
 ## History / prev
 - `ControlUnit.step` calls `cpu.snapshotPrev()` before every non-Flag micro-op.
@@ -32,5 +31,5 @@
 ## Endianness
 - Set per CPU (`Endianness.LITTLE` / `BIG`).
 - BIG: byte index `size-1` is least significant. LITTLE: byte 0 is least significant.
-- Used by: `MicroOp.addOne`, `Buffer.getBit/setBit`, UI decimal display.
+- Used by: `MicroOp.addOne`, `Buffer.getBit/setBit`, flag bit numbering.
 - Not used by: bitwise ops (byte-wise), memory address matching (raw bytes), YAML init (raw bytes).

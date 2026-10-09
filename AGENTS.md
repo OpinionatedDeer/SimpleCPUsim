@@ -3,17 +3,15 @@
 Guidance for AI coding agents working in this repo. Longer notes live in `docs/` (rough, to be reworked).
 
 ## Project
-Configurable microcoded CPU simulator in Java 21 (Gradle, SnakeYAML, JavaFX UI).
+Configurable microcoded CPU simulator in Java 21 (Gradle, SnakeYAML). No UI at the moment.
 A CPU is defined entirely by YAML: registers, microcode (opcode -> micro-op list), and flags.
 Single package `sim` under `src/main/java/sim/`.
 
 ## Commands
 - Build: `./gradlew build` (or `make`)
-- All tests: `make test` (runs every `*Test.java` main class except `CPUGUITest` via the `runTest` task;
+- All tests: `make test` (runs every `*Test.java` main class via the `runTest` task;
   keeps going after a failing suite and lists the failing ones at the end)
 - One test: `./gradlew runFlagTest` / `make runFlagTest` (each test has a `runXTest` task)
-- UI: `./gradlew run` — loads `registers.yaml`, `flags.yaml` (optional), `microcode.yaml` from the working dir
-- `CPUGUITest` opens a JavaFX window; it is excluded from `make test` (run it with `runCPUGUITest`).
 
 ## Tests
 - No JUnit. Each test is a class with `main`, using `sim.Check` (`check`, `knownBug`, `throwsOn`, `errorOf`,
@@ -33,8 +31,8 @@ Single package `sim` under `src/main/java/sim/`.
 - Throw `RuntimeException` with a descriptive message; loaders wrap errors as "X load failed: ...".
 
 ## Semantics that are easy to break
-- **Endianness** is a CPU setting. `MicroOp.addOne` (Inc/Dec/PC increment), `Buffer.getBit/setBit`,
-  and the UI DEC display all use it. BIG: last byte is LSB. LITTLE: first byte is LSB.
+- **Endianness** is a CPU setting. `MicroOp.addOne` (Inc/Dec/PC increment) and `Buffer.getBit/setBit`
+  use it. BIG: last byte is LSB. LITTLE: first byte is LSB.
   Register `init` and memory addresses are raw storage order.
 - **Flags**: expressions evaluate strictly left to right (`1 | 0 & 0` == 0). `prev.REG.BIT` reads the
   snapshot taken before the most recent *non-Flag* micro-op (`ControlUnit.step`). Flag ops must not
@@ -44,10 +42,10 @@ Single package `sim` under `src/main/java/sim/`.
   via `appendToReg` during fetch.
 - **Memory** cells may be multi-byte (CPU-defined); `FetchNext` appends the whole cell. Addresses match by
   exact bytes, so address width must equal PC width.
-- `CPU.copy()` is used for UI undo history: it must deep-copy registers, memory, CU position, prev
+- `CPU.copy()` is meant for undo history: it must deep-copy registers, memory, CU position, prev
   snapshot, and halted state (flag definitions are shared, immutable).
 
 ## Out of scope for now
 - `config/` (8085 example) is stale and uses micro-ops that don't exist. Don't fix unless asked.
-- GUI (`CpuSimulatorUI`) is due for a rewrite; avoid UI changes beyond what backend changes require.
-  Known GUI issues are listed in `docs/known-issues.md`.
+- UI: the JavaFX UI (`CpuSimulatorUI`) was removed pending a rewrite (it's in git history). Don't add one unless asked;
+  notes for the rewrite are in `docs/known-issues.md`.

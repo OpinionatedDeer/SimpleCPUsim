@@ -71,4 +71,3 @@ Pass `Flags` to `MicroCodeLoader.load(path, cu, flags)` to validate flag names a
 
 ## Loading order
 registers -> flags -> microcode (flags need registers; microcode validation needs flags).
-The UI does this from the working directory: `registers.yaml`, `flags.yaml` (if present), `microcode.yaml`.

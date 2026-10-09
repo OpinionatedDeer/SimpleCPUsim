@@ -1,7 +1,5 @@
 plugins {
     id 'java'
-    id 'application'
-    id 'org.openjfx.javafxplugin' version '0.1.0'
 }
 
 repositories {
@@ -18,23 +16,13 @@ java {
     }
 }
 
-javafx {
-    version = '21'
-    modules = ['javafx.controls', 'javafx.fxml', 'javafx.graphics']
-}
-
-application {
-    mainClass = 'sim.CpuSimulatorUI'
-}
-
 tasks.register('runTest') {
-    description = 'Run all test classes except the GUI one; reports every failing suite'
+    description = 'Run all test classes; reports every failing suite'
     group = 'verification'
     dependsOn 'testClasses'
     doLast {
         def testClasses = sourceSets.test.allSource.matching {
             include '**/*Test.java'
-            exclude '**/CPUGUITest.java'   // opens a JavaFX window; run it with runCPUGUITest
         }.files.collect { file ->
             def srcRoot = sourceSets.test.java.srcDirs.find { srcDir ->
                 file.toPath().startsWith(srcDir.toPath())
@@ -99,11 +87,6 @@ task(runControlUnitTest, dependsOn: 'classes', type: JavaExec) {
 
 task(runCPUTest, dependsOn: 'classes', type: JavaExec) {
     mainClass = 'sim.CPUTest'
-    classpath = sourceSets.test.runtimeClasspath
-}
-
-task(runCPUGUITest, dependsOn: 'classes', type: JavaExec) {
-    mainClass = 'sim.CPUGUITest'
     classpath = sourceSets.test.runtimeClasspath
 }
 

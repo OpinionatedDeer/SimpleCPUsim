@@ -2,17 +2,17 @@
 
 > Dump of current state; to be reworked.
 
-- `make test` runs every `src/test/java/**/*Test.java` main class except `CPUGUITest` (Gradle `runTest` task).
+- `make test` runs every `src/test/java/**/*Test.java` main class (Gradle `runTest` task).
   A failing suite doesn't stop the run; the failing classes are listed at the end and the build fails.
-- Individual: `./gradlew runXTest` (Buffer, Memory, Registers, Yaml, YamlUtil, MicroOp, ControlUnit, CPU, CPUGUI,
-  Flag, Loader, E2E).
+- Individual: `./gradlew runXTest` (Buffer, Memory, Registers, Yaml, YamlUtil, MicroOp, ControlUnit, CPU, Flag,
+  Loader, E2E).
 - Helper: `sim.Check` — `check(name, cond)`, `knownBug(name, cond)`, `throwsOn(runnable)`, `errorOf(runnable)`,
   `thrown(runnable)` (any `Throwable`, for escaping `Error`s), `buf(int...)`, `finish(suite)`.
 - `knownBug` is a strict expected failure: `cond` is the correct behaviour of a confirmed bug (ids `[B1]`..`[B18]`
   in `known-issues.md`). `XFAIL` while the bug exists; `XPASS` fails the suite once it's fixed, so the line gets
   turned into a `check`. Conditions accept any reasonable fix (e.g. "load throws OR value is decimal").
 - Randomized tests use fixed seeds. Every suite runs in about a second.
-- `CPUGUITest` launches the JavaFX UI with a sample program (manual test). `YamlTest` only prints (library smoke test).
+- `YamlTest` only prints (library smoke test).
 
 | Test | Covers |
 |---|---|

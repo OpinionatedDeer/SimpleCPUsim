@@ -2,15 +2,11 @@
 
 > Dump of current state; to be reworked.
 
-## GUI (`CpuSimulatorUI`) — deferred until UI rework
-- Memory list is sorted by formatted string: DEC mode sorts `10` before `9`; multi-byte LITTLE addresses sort by raw bytes.
-- HEX/BIN show raw storage byte order (DEC respects endianness).
-- Halt is now sticky: after `End`, Play/Step do nothing until Reset. The step-forward guard
-  (`HALT && !history.isEmpty()`) predates this and may be redundant.
-- `./gradlew run` without an injected CPU loads `registers.yaml` / `microcode.yaml` from the working dir;
-  none exist at repo root, so it prints a load error and shows an empty machine. Use `CPUGUITest` for a demo.
-- No flag display in the UI.
-- `Registers.getRegisterNames()` is a HashMap key set, so register display order is arbitrary.
+## UI — removed pending a rewrite
+The JavaFX `CpuSimulatorUI` (and `CPUGUITest`) were removed; they are in git history. Notes for the rewrite:
+- The old memory list sorted by formatted string (DEC put `10` before `9`; LITTLE multi-byte addresses sorted by raw bytes).
+- Show values in numeric order per endianness (old HEX/BIN showed raw storage order), and show flags.
+- `Registers.getRegisterNames()` is a HashMap key set, so register order is arbitrary.
 
 ## Backend
 - Memory addresses match by exact bytes: `[05]` != `[05 00]`. Deliberate for now (address width = PC width);

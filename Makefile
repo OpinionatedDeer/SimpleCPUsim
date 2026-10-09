@@ -1,18 +1,12 @@
-.PHONY: all run run-ui test clean test-all \
+.PHONY: all test clean test-all \
         runBufferTest runMemoryTest runRegistersTest runYamlTest \
-        runMicroOpTest runControlUnitTest runCPUTest runCPUGUITest runFlagTest runLoaderTest \
+        runMicroOpTest runControlUnitTest runCPUTest runFlagTest runLoaderTest \
         runYamlUtilTest runE2ETest
 
 GRADLE := ./gradlew
 
 all:
 	$(GRADLE) build
-
-run:
-	$(GRADLE) run
-
-run-ui:
-	$(GRADLE) run
 
 test: test-all
 
@@ -39,9 +33,6 @@ runControlUnitTest:
 
 runCPUTest:
 	$(GRADLE) runCPUTest
-
-runCPUGUITest:
-	$(GRADLE) runCPUGUITest
 
 runFlagTest:
 	$(GRADLE) runFlagTest

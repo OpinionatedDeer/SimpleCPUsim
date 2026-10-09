@@ -38,7 +38,7 @@ It does not implement any fix cpu. Instead, it provides a deterministic executio
 
 <img width="214" height="133" alt="image" src="https://github.com/user-attachments/assets/21be0637-d148-4860-8767-8957ecdd5bd1" />
 
-NOTE: The image for GUI was done as example for college evaluation and it is not final or compatible at the moment.
+NOTE: The image for GUI was done as example for college evaluation. The GUI code has been removed for now and will be rewritten.
 <img width="741" height="360" alt="image" src="https://github.com/user-attachments/assets/fbc273e5-a17b-4b24-8e54-783a5974bf83" />
 
 
@@ -96,10 +96,10 @@ advance it, so a flag placed after `IncReg` can compare against the value before
 
 Registers must be loaded before flags (`FlagLoader.load(path, flags, registers)`), which validates
 every register and bit index. Pass the same `Flags` to `MicroCodeLoader.load(path, cu, flags)` to catch
-undefined flag names at load time. The UI loads `flags.yaml` if it exists.
+undefined flag names at load time.
 
-Endianness applies consistently: `IncReg`, `DecReg`, the PC increment in `FetchNext`, flag bit
-numbering and the UI's DEC display all treat the last byte (`BIG`) or first byte (`LITTLE`) as least
+Endianness applies consistently: `IncReg`, `DecReg`, the PC increment in `FetchNext`, and flag bit
+numbering all treat the last byte (`BIG`) or first byte (`LITTLE`) as least
 significant. Register `init` values and memory addresses are written in storage order.
 
 # Micro-ops
