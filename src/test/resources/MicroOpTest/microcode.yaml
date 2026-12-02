@@ -1,0 +1,13 @@
+microcode:
+  0x01:
+    - type: AndReg
+      r1: A
+      r2: B
+  0x02:
+    - type: OrReg
+      r1: A
+      r2: B
+  0x03:
+    - type: XorReg
+      r1: A
+      r2: B

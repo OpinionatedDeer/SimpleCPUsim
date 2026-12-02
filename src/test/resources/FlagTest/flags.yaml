@@ -1,0 +1,20 @@
+flags:
+  # Zero: all bits of A clear
+  - name: Z_inc
+    expr: "!(A.0 | A.1 | A.2 | A.3 | A.4 | A.5 | A.6 | A.7)"
+    target: { reg: F, bit: 6 }
+
+  # Same bit, second definition (same logic, used after DEC)
+  - name: Z_dec
+    expr: "!(A.0|A.1|A.2|A.3|A.4|A.5|A.6|A.7)"
+    target: { reg: F, bit: 6 }
+
+  # Carry on INC: top bit was set and is now clear (0xFF -> 0x00)
+  - name: C_inc
+    expr: "prev.A.7 & !A.7"
+    target: { reg: F, bit: 0 }
+
+  # Borrow on DEC: top bit was clear and is now set (0x00 -> 0xFF)
+  - name: C_dec
+    expr: "!prev.A.7 & A.7"
+    target: { reg: F, bit: 0 }

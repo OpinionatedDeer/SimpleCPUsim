@@ -1,0 +1,34 @@
+# Known issues / TODO (rough notes)
+
+> Dump of current state; to be reworked.
+
+## UI — removed pending a rewrite
+The JavaFX `CpuSimulatorUI` (and `CPUGUITest`) were removed; they are in git history. Notes for the rewrite:
+- The old memory list sorted by formatted string (DEC put `10` before `9`; LITTLE multi-byte addresses sorted by raw bytes).
+- Show values in numeric order per endianness (old HEX/BIN showed raw storage order), and show flags.
+- `Registers.getRegisterNames()` is a HashMap key set, so register order is arbitrary.
+
+## Backend
+- Memory addresses match by exact bytes: `[05]` != `[05 00]`. Deliberate for now (address width = PC width);
+  error message reports address and width. Could normalise numerically if needed (Memory would need endianness).
+- `Registers.transfer` mutates the stored buffer in place and has no endianness notion (byte copy);
+  a transfer within one register behaves like memmove.
+- No arithmetic beyond +/-1 (no ADD/SUB between registers), no memory store/load micro-ops, no jumps/branches,
+  no conditional micro-ops on flags yet.
+- `CPU.run()` loops until halt with no step limit.
+
+## Fixed bugs
+B1-B18 from the 2026-10-09 audit are fixed; their tests are now plain `check`s. No confirmed bugs are open.
+New confirmed bugs get the next id (B19, ...) and a `knownBug("[B19] ...")` test until fixed.
+
+## Open questions (design, not bugs)
+- Should a failed load leave the passed-in `Registers`/`ControlUnit`/`Flags` partly filled? (Today: yes.)
+- Should unknown YAML keys (e.g. a typo `inti:`) be rejected? (Today: ignored.)
+- Should a step that faults count in `getIteration()` / fire `onStepComplete`? (Today: no.)
+- Should flag expressions be able to read IR bits? (Today: IR is declared size 0, so validation rejects them.)
+- `Memory.getMemoryMap()` and `Registers.getRegisterNames()` return live views.
+- Flag bit reads copy the whole register per reference: slow only for very long expressions over large registers.
+
+## config/
+- `config/8085/` is stale: uses `NOP`, `LoadRegFromMem`, `StoreRegToMem` which don't exist, and a
+  `control_unit_size` key nothing reads. Ignored for now.

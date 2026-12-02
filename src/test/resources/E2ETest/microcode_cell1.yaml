@@ -1,0 +1,59 @@
+# E2ETest ISA, one byte per memory cell.
+#   01 INC A    02 DEC A    03 XOR A,B    04 AND A,B    05 OR A,B    06 INC B    FF HALT
+#   ED 10 01  B -= 2        ED 10 02  B ^= A          (3-byte opcodes via prefixes ED, ED 10)
+# Ops on A set Z, S, P; INC/DEC A also set C. INC B and the ED ops leave F alone.
+microcode:
+  []:
+    - {type: FetchNext, pc: PC, ir: IR}
+
+  0x01:
+    - {type: IncReg, reg: A}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: C_inc}
+    - {type: Flag, name: S}
+    - {type: Flag, name: P}
+    - {type: ClearIR, ir: IR}
+  0x02:
+    - {type: DecReg, reg: A}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: C_dec}
+    - {type: Flag, name: S}
+    - {type: Flag, name: P}
+    - {type: ClearIR, ir: IR}
+  0x03:
+    - {type: XorReg, r1: A, r2: B}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: S}
+    - {type: Flag, name: P}
+    - {type: ClearIR, ir: IR}
+  0x04:
+    - {type: AndReg, r1: A, r2: B}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: S}
+    - {type: Flag, name: P}
+    - {type: ClearIR, ir: IR}
+  0x05:
+    - {type: OrReg, r1: A, r2: B}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: S}
+    - {type: Flag, name: P}
+    - {type: ClearIR, ir: IR}
+  0x06:
+    - {type: IncReg, reg: B}
+    - {type: ClearIR, ir: IR}
+
+  0xED:
+    - {type: FetchNext, pc: PC, ir: IR}
+  [0xED, 0x10]:
+    - {type: FetchNext, pc: PC, ir: IR}
+  [0xED, 0x10, 0x01]:
+    - {type: DecReg, reg: B}
+    - {type: DecReg, reg: B}
+    - {type: ClearIR, ir: IR}
+  [0xED, 0x10, 0x02]:
+    - {type: XorReg, r1: B, r2: A}
+    - {type: ClearIR, ir: IR}
+
+  0xFF:
+    - {type: ClearIR, ir: IR}
+    - {type: End}

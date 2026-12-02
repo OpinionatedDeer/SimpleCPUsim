@@ -1,0 +1,57 @@
+# AGENTS.md
+
+Guidance for AI coding agents working in this repo. Longer notes live in `docs/` (rough, to be reworked).
+
+## Project
+Configurable microcoded CPU simulator in Java 21 (Gradle, SnakeYAML). No UI at the moment.
+A CPU is defined entirely by YAML: registers, microcode (opcode -> micro-op list), and flags.
+Single package `sim` under `src/main/java/sim/`.
+
+## Commands
+- Build: `./gradlew build` (or `make`)
+- All tests: `make test` (runs every `*Test.java` main class via the `runTest` task;
+  keeps going after a failing suite and lists the failing ones at the end)
+- One test: `./gradlew runFlagTest` / `make runFlagTest` (each test has a `runXTest` task)
+
+## Tests
+- No JUnit. Each test is a class with `main`, using `sim.Check` (`check`, `knownBug`, `throwsOn`, `errorOf`,
+  `thrown`, `buf`, `finish`). `finish` exits non-zero on failure. Print `PASS`/`FAIL` lines.
+- Confirmed, unfixed bugs use `knownBug("[Bn] ...", correctBehaviour)`: prints `XFAIL` while the bug exists,
+  `XPASS` (a failure) once fixed — then change it to `check`. Bug ids are in `docs/known-issues.md`.
+- New test class: add a `runXTest` task in `build.gradle` and a target in `Makefile`.
+- YAML fixtures: `src/test/resources/<TestName>/`. Loader error cases use temp files (`LoaderTest`).
+- Test paths are relative to the repo root.
+
+## Code conventions
+- Micro-ops: package-private classes in `MicroOp.java`; register new types in the `switch` in
+  `MicroCodeLoader.parseOp` and document them in the README micro-op table.
+- YAML parsing: use `YamlUtil` (`parseByte`, `requireString`, `requireInt`) and include context
+  (which register / instruction / micro-op) in error messages. Open files with try-with-resources.
+- `Registers.read` returns a copy; modify the copy and `write` it back.
+- Throw `RuntimeException` with a descriptive message; loaders wrap errors as "X load failed: ...".
+
+## Semantics that are easy to break
+- **Endianness** is a CPU setting. `MicroOp.addOne` (Inc/Dec/PC increment) and `Buffer.getBit/setBit`
+  use it. BIG: last byte is LSB. LITTLE: first byte is LSB.
+  Register `init` and memory addresses are raw storage order.
+- **Flags**: expressions evaluate strictly left to right (`1 | 0 & 0` == 0). `prev.REG.BIT` reads the
+  snapshot taken before the most recent *non-Flag* micro-op (`ControlUnit.step`). Flag ops must not
+  snapshot, or carry detection breaks — except the very first op ever run (`CPU.hasPrevSnapshot()`).
+  Operator chains are flat and evaluated iteratively; parenthesis nesting is capped at 256.
+- **Halt** is sticky (`End`, faults -> `cpu.halt()`, which also sets the CU to HALT); `start()` won't resume.
+  `stop()` is a resumable pause. Any Throwable in `ControlUnit.step` halts: RuntimeExceptions are wrapped
+  ("CPU Hardware Fault: ..."), Errors are rethrown unchanged.
+- **Registers** remember their declared size; `clearReg` resets to it. IR is declared `size: 0` and grows
+  via `appendToReg` during fetch. Sizes (declared or grown) are capped at `Registers.MAX_SIZE` (1 MiB).
+  The instruction register name is set per CPU (`setInstructionRegister`, default `"IR"`).
+- **Memory** cells may be multi-byte (CPU-defined) but not empty; `FetchNext` appends the whole cell.
+  Addresses match by exact bytes, so address width must equal PC width.
+- `CPU.copy()` is meant for undo history: it must deep-copy registers, memory, CU position, prev
+  snapshot, halted state and the instruction register name (flag definitions are shared, immutable).
+- **YAML numbers** go through `YamlUtil.loadSection`: only decimal (`010` is ten) and `0x` hex are ints,
+  duplicate keys are rejected. Load every file through it.
+
+## Out of scope for now
+- `config/` (8085 example) is stale and uses micro-ops that don't exist. Don't fix unless asked.
+- UI: the JavaFX UI (`CpuSimulatorUI`) was removed pending a rewrite (it's in git history). Don't add one unless asked;
+  notes for the rewrite are in `docs/known-issues.md`.

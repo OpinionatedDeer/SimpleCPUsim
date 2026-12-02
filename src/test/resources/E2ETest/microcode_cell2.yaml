@@ -1,0 +1,55 @@
+# E2ETest ISA with two bytes per memory cell (same flags and ops as microcode_cell1.yaml).
+# A one-byte opcode X is stored as the cell [X 00]; ED 10 xx as the cells [ED 10] [xx 00].
+microcode:
+  []:
+    - {type: FetchNext, pc: PC, ir: IR}
+
+  [0x01, 0x00]:
+    - {type: IncReg, reg: A}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: C_inc}
+    - {type: Flag, name: S}
+    - {type: Flag, name: P}
+    - {type: ClearIR, ir: IR}
+  [0x02, 0x00]:
+    - {type: DecReg, reg: A}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: C_dec}
+    - {type: Flag, name: S}
+    - {type: Flag, name: P}
+    - {type: ClearIR, ir: IR}
+  [0x03, 0x00]:
+    - {type: XorReg, r1: A, r2: B}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: S}
+    - {type: Flag, name: P}
+    - {type: ClearIR, ir: IR}
+  [0x04, 0x00]:
+    - {type: AndReg, r1: A, r2: B}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: S}
+    - {type: Flag, name: P}
+    - {type: ClearIR, ir: IR}
+  [0x05, 0x00]:
+    - {type: OrReg, r1: A, r2: B}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: S}
+    - {type: Flag, name: P}
+    - {type: ClearIR, ir: IR}
+  [0x06, 0x00]:
+    - {type: IncReg, reg: B}
+    - {type: ClearIR, ir: IR}
+
+  [0xED, 0x10]:
+    - {type: FetchNext, pc: PC, ir: IR}
+  [0xED, 0x10, 0x01, 0x00]:
+    - {type: DecReg, reg: B}
+    - {type: DecReg, reg: B}
+    - {type: ClearIR, ir: IR}
+  [0xED, 0x10, 0x02, 0x00]:
+    - {type: XorReg, r1: B, r2: A}
+    - {type: ClearIR, ir: IR}
+
+  [0xFF, 0x00]:
+    - {type: ClearIR, ir: IR}
+    - {type: End}

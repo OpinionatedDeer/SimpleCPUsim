@@ -1,0 +1,13 @@
+# The E2ETest machine with its instruction register named INS instead of IR.
+# No init: E2ETest copies PC, A, B, F from registers_big.yaml / registers_little.yaml.
+registers:
+  - name: PC
+    size: 2
+  - name: INS
+    size: 0
+  - name: A
+    size: 2
+  - name: B
+    size: 2
+  - name: F              # flags: bit 7 S, 6 Z, 2 P, 0 C
+    size: 1

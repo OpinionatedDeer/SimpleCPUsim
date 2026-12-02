@@ -5,10 +5,11 @@ registers:
   - name: IR
     size: 0
 
+  # init bytes are in storage order; CPUTest runs LITTLE endian (first byte = LSB)
   - name: A
     size: 2
-    init: [0x00, 0x01]
+    init: [0x01, 0x00]
 
   - name: B
     size: 2
-    init: [0x00, 0x03]
+    init: [0x03, 0x00]

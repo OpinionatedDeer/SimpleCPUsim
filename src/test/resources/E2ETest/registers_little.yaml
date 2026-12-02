@@ -1,0 +1,15 @@
+# E2ETest machine, LITTLE endian: init bytes in storage order, first byte least significant.
+registers:
+  - name: PC
+    size: 2
+    init: [0xFA, 0x00]   # 0x00FA
+  - name: IR
+    size: 0
+  - name: A
+    size: 2
+    init: [0xFE, 0xFF]   # 0xFFFE
+  - name: B
+    size: 2
+    init: [0x03, 0x01]   # 0x0103
+  - name: F              # flags: bit 7 S, 6 Z, 2 P, 0 C
+    size: 1

@@ -1,0 +1,27 @@
+# E2ETest flags, shared by both endiannesses. F bits: 7 S, 6 Z, 2 P, 0 C.
+flags:
+  - name: Z
+    expr: "!(A.0 | A.1 | A.2 | A.3 | A.4 | A.5 | A.6 | A.7 | A.8 | A.9 | A.10 | A.11 | A.12 | A.13 | A.14 | A.15)"
+    target: { reg: F, bit: 6 }
+
+  # Carry out of INC A (FFFF -> 0000) and borrow of DEC A (0000 -> FFFF).
+  - name: C_inc
+    expr: "prev.A.15 & !A.15"
+    target: { reg: F, bit: 0 }
+  - name: C_dec
+    expr: "!prev.A.15 & A.15"
+    target: { reg: F, bit: 0 }
+
+  - name: S
+    expr: "A.15"
+    target: { reg: F, bit: 7 }
+
+  # P = 1 when A's low byte has an even number of set bits.
+  # x XOR y is written "x | y & !(x & y)", which relies on strict left-to-right
+  # evaluation: (x | y) & !(x & y). XOR pairs of bits, then nibbles, then the byte.
+  - name: P
+    expr: "!( ((A.0 | A.1 & !(A.0 & A.1)) | (A.2 | A.3 & !(A.2 & A.3)) & !((A.0 | A.1 & !(A.0 & A.1)) & (A.2 | A.3 & !(A.2 & A.3))))
+            | ((A.4 | A.5 & !(A.4 & A.5)) | (A.6 | A.7 & !(A.6 & A.7)) & !((A.4 | A.5 & !(A.4 & A.5)) & (A.6 | A.7 & !(A.6 & A.7))))
+            & !( ((A.0 | A.1 & !(A.0 & A.1)) | (A.2 | A.3 & !(A.2 & A.3)) & !((A.0 | A.1 & !(A.0 & A.1)) & (A.2 | A.3 & !(A.2 & A.3))))
+               & ((A.4 | A.5 & !(A.4 & A.5)) | (A.6 | A.7 & !(A.6 & A.7)) & !((A.4 | A.5 & !(A.4 & A.5)) & (A.6 | A.7 & !(A.6 & A.7)))) ))"
+    target: { reg: F, bit: 2 }

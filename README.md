@@ -7,11 +7,11 @@ The simulator supports user-defined instruction sets (custom ISA).
 ---
 # Overview/Capabilities :
 
--Arbitrary-sized address space (byte-addressable)
+-Arbitrary-sized address space; memory cell width is defined by the CPU (one or more bytes per address)
 
 -Arbitrary memory size (in bytes)
 
--Custom register definitions (name + size in bytes)
+-Custom register definitions (name + size in bytes, up to 1 MiB each)
 
 -Configurable endianness (Little / Big endian)
 
@@ -30,7 +30,7 @@ It does not implement any fix cpu. Instead, it provides a deterministic executio
 - CPU architecture is fully user-defined
 ---
 
-#Images 
+#Images
 
 <img width="274" height="540" alt="image" src="https://github.com/user-attachments/assets/9bdae66b-d4d3-4d87-8711-a7c87c1e75e3" />
 
@@ -38,39 +38,96 @@ It does not implement any fix cpu. Instead, it provides a deterministic executio
 
 <img width="214" height="133" alt="image" src="https://github.com/user-attachments/assets/21be0637-d148-4860-8767-8957ecdd5bd1" />
 
-NOTE: The image for GUI was done as example for college evaluation and it is not final or compatible at the moment.
+NOTE: The image for GUI was done as example for college evaluation. The GUI code has been removed for now and will be rewritten.
 <img width="741" height="360" alt="image" src="https://github.com/user-attachments/assets/fbc273e5-a17b-4b24-8e54-783a5974bf83" />
 
 
 ---
 TODO/WIP
 
-- [] Implement flags definition
+- [X] Implement flags definition
 
-- [] Implement flags
+- [X] Implement flags
 
-- [] Implement a working GUI
+- ~~[] Implement a working GUI~~
 
-- [] Make it useable on other computers with minimal setup
+- [X] Make it useable on other computers with minimal setup
 
 ---
-# Planned for flags
+# Flags
 
-Flags are going to be designed to be user-defined boolean expressions over CPU state, including:
+Flags are user-defined boolean expressions over register bits. Each definition writes its result
+to one bit of a register, and is evaluated only when microcode asks for it.
 
-Current CPU state
-Previous CPU state (1-step history)
+```yaml
+# flags.yaml
+flags:
+  - name: Z_inc
+    expr: "!(A.0 | A.1 | A.2 | A.3 | A.4 | A.5 | A.6 | A.7)"
+    target: { reg: F, bit: 6 }
+  - name: C_inc
+    expr: "prev.A.7 & !A.7"
+    target: { reg: F, bit: 0 }
+```
 
-Flag evaluation is:
+```yaml
+# microcode.yaml
+  [0x80, 0x50]:
+    - type: IncReg
+      reg: A
+    - type: Flag
+      name: Z_inc
+    - type: Flag
+      name: C_inc
+```
 
--Explicitly controlled by microcode
+Expression rules:
 
--Triggered only when requested
+- Operands: `REG.BIT` (current value), `prev.REG.BIT` (previous value), constants `0` / `1`
+- Operators: `!` (prefix NOT), `&`, `|`, and parentheses for grouping. Whitespace is optional.
+  Parentheses nest at most 256 levels deep; chains of `&`/`|` and runs of `!` can be any length.
+- `&` and `|` are evaluated **strictly left to right with no precedence**: `1 | 0 & 0` is `0`.
+- Bit 0 is the least significant bit. Which byte holds it follows the CPU endianness
+  (`BIG`: last byte, `LITTLE`: first byte).
+- Operands are read-only; only the target bit changes.
+- Several definitions may target the same bit (e.g. separate Z rules for INC and DEC).
 
--Fully user-defined per flag
+`prev` is the register state before the most recent **non-flag** micro-op. `Flag` micro-ops do not
+advance it, so a flag placed after `IncReg` can compare against the value before the increment.
+(The very first micro-op a CPU runs always takes a snapshot, even a `Flag`, so `prev` is never the live state.)
 
-Multiple definitions or update rules can exist for the same flag
+Registers must be loaded before flags (`FlagLoader.load(path, flags, registers)`), which validates
+every register and bit index. Pass the same `Flags` to `MicroCodeLoader.load(path, cu, flags)` to catch
+undefined flag names at load time.
 
-Microcode decides when evaluation occurs
+Endianness applies consistently: `IncReg`, `DecReg`, the PC increment in `FetchNext`, and flag bit
+numbering all treat the last byte (`BIG`) or first byte (`LITTLE`) as least
+significant. Register `init` values and memory addresses are written in storage order.
+
+# Micro-ops
+
+| type | fields | effect |
+|---|---|---|
+| `FetchNext` | `pc`, `ir` | append the whole cell memory[pc] to IR, pc += 1 (`pc` and `ir` must differ) |
+| `ClearIR` | `ir` | reset to declared size, zeroed (an IR declared `size: 0` becomes empty) |
+| `IncReg` / `DecReg` | `reg` | unsigned +1 / -1 with wrap-around |
+| `AndReg` / `OrReg` / `XorReg` | `r1`, `r2` | `r1 = r1 op r2` (same size required) |
+| `Flag` | `name` | evaluate a flag definition |
+| `End` | | halt the CPU |
+
+Execution notes:
+
+- `End` and hardware faults (bad register, missing memory, missing instruction register, no microcode
+  for IR, or any exception/error in a micro-op) **halt** the CPU permanently; `start()` will not resume it.
+  Pausing (`stop()`) is separate and resumable.
+- The instruction register is `IR` unless set with `cpu.setInstructionRegister("NAME")` (kept by `copy()`).
+- The control unit reports `FETCH` while running a `FetchNext` micro-op, `EXECUTE` for other
+  micro-ops, and `HALT` once halted (including right after an external `cpu.halt()`).
+- A memory cell is one or more bytes; writing an empty cell is rejected.
+- Memory addresses match by exact bytes, so the address width must equal the PC width
+  (`[05]` and `[05 00]` are different addresses).
+- YAML numbers are decimal (leading zeros stay decimal: `010` is ten) or `0x` hex. YAML 1.1 forms such as
+  `0b101`, `1_000` and `1:30` are rejected. Byte values must be 0..255; register sizes 0..1048576.
+- Duplicate YAML keys are load errors, including two opcode keys for the same bytes (`1` and `[0x01]`).
 
 

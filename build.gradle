@@ -1,7 +1,5 @@
 plugins {
     id 'java'
-    id 'application'
-    id 'org.openjfx.javafxplugin' version '0.1.0'
 }
 
 repositories {
@@ -18,17 +16,8 @@ java {
     }
 }
 
-javafx {
-    version = '21'
-    modules = ['javafx.controls', 'javafx.fxml', 'javafx.graphics']
-}
-
-application {
-    mainClass = 'sim.CpuSimulatorUI'
-}
-
 tasks.register('runTest') {
-    description = 'Run all test classes'
+    description = 'Run all test classes; reports every failing suite'
     group = 'verification'
     dependsOn 'testClasses'
     doLast {
@@ -49,12 +38,18 @@ tasks.register('runTest') {
             logger.warn 'No test classes found!'
         } else {
             logger.lifecycle "Test classes to run:\n${testClasses.collect { "  - $it" }.join('\n')}"
+            def failed = []
             testClasses.each { cls ->
                 logger.lifecycle "--- Running $cls ---"
-                javaexec {
+                def result = javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = cls
+                    ignoreExitValue = true   // keep going so one failing suite doesn't hide the rest
                 }
+                if (result.exitValue != 0) failed << cls
+            }
+            if (!failed.isEmpty()) {
+                throw new GradleException("Failing test classes:\n${failed.collect { "  - $it" }.join('\n')}")
             }
         }
     }
@@ -95,7 +90,22 @@ task(runCPUTest, dependsOn: 'classes', type: JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
 }
 
-task(runCPUGUITest, dependsOn: 'classes', type: JavaExec) {
-    mainClass = 'sim.CPUGUITest'
+task(runFlagTest, dependsOn: 'testClasses', type: JavaExec) {
+    mainClass = 'sim.FlagTest'
+    classpath = sourceSets.test.runtimeClasspath
+}
+
+task(runLoaderTest, dependsOn: 'testClasses', type: JavaExec) {
+    mainClass = 'sim.LoaderTest'
+    classpath = sourceSets.test.runtimeClasspath
+}
+
+task(runYamlUtilTest, dependsOn: 'testClasses', type: JavaExec) {
+    mainClass = 'sim.YamlUtilTest'
+    classpath = sourceSets.test.runtimeClasspath
+}
+
+task(runE2ETest, dependsOn: 'testClasses', type: JavaExec) {
+    mainClass = 'sim.E2ETest'
     classpath = sourceSets.test.runtimeClasspath
 }
