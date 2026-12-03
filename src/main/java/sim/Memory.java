@@ -1,5 +1,6 @@
 package sim;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -69,7 +70,12 @@ public class Memory {
         }
     }
 
-	public Map<Buffer, Buffer> getMemoryMap(){
-	    return memory;
-	}
+    /** Every address and cell, for display: a read-only copy (unordered; sort it for display). */
+    public Map<Buffer, Buffer> getMemoryMap() {
+        Map<Buffer, Buffer> out = new HashMap<>();
+        for (Map.Entry<Buffer, Buffer> entry : memory.entrySet()) {
+            out.put(new Buffer(entry.getKey()), new Buffer(entry.getValue()));
+        }
+        return Collections.unmodifiableMap(out);
+    }
 }

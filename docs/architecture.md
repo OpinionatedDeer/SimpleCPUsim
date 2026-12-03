@@ -6,7 +6,7 @@
 | Class | Role |
 |---|---|
 | `Buffer` | Byte array value type. `equals`/`hashCode` by content (used as map keys for memory addresses and opcodes). Bit access via `getBit/setBit(bit, Endianness)`. |
-| `Registers` | Name -> `Buffer`. Tracks declared size per register. `read` returns copies. `appendToReg` grows (used for IR). |
+| `Registers` | Name -> `Buffer`, in declaration order. Tracks declared size per register. `read` returns copies. `appendToReg` grows (used for IR). |
 | `Memory` | `Map<Buffer, Buffer>`: address bytes -> cell bytes. Sparse; reading an unwritten address throws. |
 | `MicroOp` (+ subclasses in `MicroOp.java`) | One atomic action: `FetchNext`, `ClearIR`, `IncReg`, `DecReg`, `AndReg`, `OrReg`, `XorReg`, `FlagOp`, `End`. Shared helper `addOne` for endian-aware +/-1. |
 | `CpuFault` | Thrown by `ControlUnit.step` after halting; kind `DECODE` (IR unreadable / no microcode) or `EXECUTE` (a micro-op threw). |

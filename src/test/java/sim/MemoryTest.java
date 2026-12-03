@@ -126,6 +126,19 @@ public class MemoryTest {
         check("rejected 0-byte writes leave memory unchanged (one cell, copy works)",
                 zm.getMemoryMap().size() == 1 && zm.copy().read(buf(0x01)).equals(buf(0x42)));
 
+        // --- getMemoryMap() is a read-only copy: scribbling on it can't corrupt memory ---
+        Memory lm = new Memory();
+        lm.write(buf(0x01), buf(0x42));
+        Map<Buffer, Buffer> view = lm.getMemoryMap();
+        Buffer key = view.keySet().iterator().next();
+        key.setByte((byte) 0x02, 0);                       // would break the HashMap if it were the stored key
+        view.values().iterator().next().setByte((byte) 0x99, 0);
+        boolean putRejected = throwsOn(() -> view.put(buf(0x03), new Buffer(0)));   // an empty cell write() rejects
+        boolean removeRejected = throwsOn(() -> view.remove(buf(0x01)));
+        check("getMemoryMap(): changing a returned address or cell, or putting/removing, leaves memory intact",
+                lm.contains(buf(0x01)) && !lm.contains(buf(0x02)) && lm.read(buf(0x01)).equals(buf(0x42))
+                        && putRejected && removeRejected && !lm.contains(buf(0x03)));
+
         finish("MEMORY");
     }
 }

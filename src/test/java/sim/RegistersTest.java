@@ -233,6 +233,21 @@ public class RegistersTest {
         check("appendToReg can't grow a register past MAX_SIZE (names it, size unchanged)",
                 grow != null && grow.contains("IR") && grow.contains("1048576") && full.read("IR").getSize() == Registers.MAX_SIZE);
 
+        // --- getRegisterNames() is read-only ---
+        Registers ln = new Registers();
+        ln.addReg("A", 1);
+        boolean removeRejected = throwsOn(() -> ln.getRegisterNames().remove("A"));
+        check("getRegisterNames() can't remove a register", removeRejected && ln.read("A").getSize() == 1);
+        Registers order = new Registers();
+        for (String name : new String[]{"Z", "A", "M", "B"}) order.addReg(name, 1);
+        check("getRegisterNames() is in declaration order, and copy() keeps it",
+                String.join(",", order.getRegisterNames()).equals("Z,A,M,B")
+                        && String.join(",", order.copy().getRegisterNames()).equals("Z,A,M,B"));
+        Set<String> snap = order.getRegisterNames();
+        order.addReg("C", 1);
+        check("getRegisterNames() is a snapshot; has() sees the new register",
+                !snap.contains("C") && order.has("C") && !order.has("NOPE"));
+
         finish("REGISTERS");
     }
 

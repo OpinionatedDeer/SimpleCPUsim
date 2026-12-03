@@ -98,7 +98,7 @@ class FlagDefinition {
         refs.add(new BitRef(targetReg, targetBit, false));
 
         for (BitRef ref : refs) {
-            if (!regs.getRegisterNames().contains(ref.reg)) {
+            if (!regs.has(ref.reg)) {
                 throw new RuntimeException("Flag " + name + ": register not found: " + ref.reg);
             }
             long bits = regs.getDeclaredSize(ref.reg) * 8L;   // long: size * 8 can't overflow

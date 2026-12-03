@@ -84,7 +84,7 @@ public class MicroCodeLoader {
         MicroOp op = buildOp(type, opMap, flags, ctx);
         if (registers != null) {
             for (String name : op.registers()) {
-                if (!registers.getRegisterNames().contains(name)) {
+                if (!registers.has(name)) {
                     throw new RuntimeException(ctx + ": register not found: " + name);
                 }
             }

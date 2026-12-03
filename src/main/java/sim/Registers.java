@@ -1,18 +1,22 @@
 package sim;
 
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 public class Registers {
     /** Largest register in bytes; every non-Flag micro-op copies all registers for prev. */
     public static final int MAX_SIZE = 1 << 20;
 
-    private Map<String, Buffer> regs;
+    private Map<String, Buffer> regs;   // in declaration order
     // Size given at addReg; a register like IR may grow past it via appendToReg
     private Map<String, Integer> declaredSizes;
 
     public Registers() {
-        this.regs = new HashMap<>();
+        this.regs = new LinkedHashMap<>();
         this.declaredSizes = new HashMap<>();
     }
 
@@ -135,7 +139,12 @@ public class Registers {
         return size;
     }
 
-    public java.util.Set<String> getRegisterNames(){
-    	return regs.keySet();
+    public boolean has(String name) {
+        return regs.containsKey(name);
+    }
+
+    /** Register names in declaration order: a read-only snapshot. */
+    public Set<String> getRegisterNames() {
+        return Collections.unmodifiableSet(new LinkedHashSet<>(regs.keySet()));
     }
 }
