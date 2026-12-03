@@ -60,6 +60,11 @@ final class YamlUtil {
                 new DumperOptions(), options, new DecOrHexResolver());
     }
 
+    /** Parse YAML text with the loaders' rules (decimal/0x ints, no duplicate keys). */
+    static Object parseText(String yamlText) {
+        return parse(yamlText);
+    }
+
     private static Object parse(String yamlText) {
         if (yamlText == null) {
             throw new IllegalArgumentException("YAML text cannot be null");

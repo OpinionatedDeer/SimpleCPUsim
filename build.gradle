@@ -109,3 +109,8 @@ task(runE2ETest, dependsOn: 'testClasses', type: JavaExec) {
     mainClass = 'sim.E2ETest'
     classpath = sourceSets.test.runtimeClasspath
 }
+
+task(runMachineLoaderTest, dependsOn: 'testClasses', type: JavaExec) {
+    mainClass = 'sim.MachineLoaderTest'
+    classpath = sourceSets.test.runtimeClasspath
+}

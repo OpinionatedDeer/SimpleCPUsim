@@ -45,6 +45,8 @@ class FetchNext extends MicroOp {
 
     List<String> registers() { return List.of(pcReg, irReg); }
 
+    String pcRegister() { return pcReg; }
+
     @Override
     public String toString() { return "FetchNext pc=" + pcReg + " ir=" + irReg; }
 
