@@ -1,0 +1,27 @@
+plugins {
+    id 'java'
+    id 'org.teavm' version '0.16.0'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':')
+    implementation teavm.libs.jsoApis
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+teavm {
+    js {
+        mainClass = 'sim.WebMain'
+        moduleType = org.teavm.gradle.api.JSModuleType.ES2015
+        targetFileName = 'sim.js'
+    }
+}
