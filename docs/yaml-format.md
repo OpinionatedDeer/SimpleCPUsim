@@ -81,5 +81,35 @@ microcode:
 Two keys for the same bytes (`1`, `0x01`, `[1]`, `"0x01"`) are rejected, and `FetchNext` needs different
 `pc` and `ir` registers. The instruction register is `IR` unless set with `CPU.setInstructionRegister`.
 
+## memory (optional)
+```yaml
+memory:
+  - at: 0x00                      # first address; a list ([0x00, 0x10]) for wider addresses, raw storage order
+    cells: [0x01, [0xED, 0x10]]   # one entry per address; a list is one multi-byte cell
+  - at: 0x80                      # more blocks may follow; overlapping addresses are rejected
+    cells: [0xFF]
+```
+Each next address is the previous one plus one, the way `FetchNext` advances the PC (endian-aware,
+wrapping), so a block is laid out in the order the CPU will fetch it. `MemoryLoader.load(path, endianness)`.
+
+## Machine file (what the web UI edits)
+One document holding everything; `MachineLoader.load(path)` / `loadText(yaml)` returns a ready `CPU`.
+```yaml
+name: Counter               # optional, shown in the UI
+description: ...            # optional
+cpu:                        # optional
+  endianness: BIG           # BIG (default) or LITTLE, any case
+  ir: IR                    # instruction register (default IR); must be declared
+registers: [...]            # required
+flags: [...]                # optional
+microcode: {...}            # required
+memory: [...]               # optional
+```
+Unknown top-level keys are rejected here (with a typo hint), unlike the single-section loaders.
+Every memory address must be as wide as each `FetchNext` `pc` register. Errors keep each loader's prefix;
+cross-section and YAML syntax errors read `Machine load failed: ...`. Working examples: `examples/`.
+
+Every loader also has `loadText(yaml, ...)`, taking YAML text instead of a path (same checks and messages).
+
 ## Loading order
-registers -> flags -> microcode (flags need registers; microcode validation needs flags).
+registers -> flags -> microcode (flags need registers; microcode validation needs flags) -> memory.
