@@ -57,8 +57,6 @@ public class RegisterLoader {
 
                     registers.write(name, initVal);
                 }
-
-                System.out.println("Added register: " + name + " size=" + size);
             }
 
         } catch (Exception e) {

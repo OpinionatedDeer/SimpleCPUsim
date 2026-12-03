@@ -65,8 +65,6 @@ public class FlagLoader {
                 } catch (RuntimeException e) {
                     throw new RuntimeException(ctx + ": " + e.getMessage(), e);
                 }
-
-                System.out.println("Added flag: " + name + " -> " + reg + "." + bit);
             }
 
         } catch (Exception e) {
