@@ -25,8 +25,10 @@ Fixed in the 2026-12-04 review:
 - B21: flag validation used a register's current (possibly grown) size instead of its declared size.
 - B22: non-string `expr` values (`true`, `1`, lists) were stringified, giving misleading parse errors;
   `expr` must now be a string.
+- B23: an unquoted `expr: !A.0` failed with SnakeYAML's "could not determine a constructor for the tag";
+  unknown tags now name the tag and say to quote the value.
 
-New confirmed bugs get the next id (B23, ...) and a `knownBug("[B23] ...")` test until fixed.
+New confirmed bugs get the next id (B24, ...) and a `knownBug("[B24] ...")` test until fixed.
 
 ## Open questions (design, not bugs)
 - Should a failed load leave the passed-in `Registers`/`ControlUnit`/`Flags` partly filled? (Today: yes.)

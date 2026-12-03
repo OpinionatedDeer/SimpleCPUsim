@@ -83,7 +83,8 @@ flags:
 
 Expression rules:
 
-- `expr` must be a YAML string. Quote it, constants included (`expr: "1"`).
+- `expr` must be a YAML string. Quote it, constants included (`expr: "1"`); an unquoted expression
+  starting with `!` is read by YAML as a tag and rejected with a hint to quote it.
 - Operands: `REG.BIT` (current value), `prev.REG.BIT` (previous value), constants `0` / `1`
 - Operators: `!` (prefix NOT), `&`, `|`, and parentheses for grouping. Whitespace is optional.
   Parentheses nest at most 256 levels deep; chains of `&`/`|` and runs of `!` can be any length.

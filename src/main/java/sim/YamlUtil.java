@@ -132,7 +132,7 @@ final class YamlUtil {
         }
     }
 
-    /** Builds ints as DEC_OR_HEX_INT reads them (010 is ten, not octal 8). */
+    /** Builds ints as DEC_OR_HEX_INT reads them (010 is ten, not octal 8); explains unknown tags. */
     private static final class DecOrHexConstructor extends SafeConstructor {
         DecOrHexConstructor(LoaderOptions options) {
             super(options);
@@ -153,6 +153,15 @@ final class YamlUtil {
                     if (n.bitLength() < Integer.SIZE) return n.intValue();
                     if (n.bitLength() < Long.SIZE) return n.longValue();
                     return n;
+                }
+            });
+            // Tags SnakeYAML has no constructor for. Usually an unquoted value starting with '!',
+            // such as a negated flag expression, which YAML reads as a tag.
+            yamlConstructors.put(null, new AbstractConstruct() {
+                @Override
+                public Object construct(Node node) {
+                    throw new YAMLException("unknown YAML tag " + node.getTag().getValue()
+                            + " (quote values that start with '!', e.g. expr: \"!A.0\")" + node.getStartMark());
                 }
             });
         }

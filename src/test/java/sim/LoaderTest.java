@@ -490,6 +490,9 @@ public class LoaderTest {
                 + "    target: {reg: F, bit: 0}\n");
         check("block scalar expr is a string and loads",
                 thrown(() -> FlagLoader.load(blockFlag, block, flagRegs())) == null && block.has("Z"));
+        check("unquoted expr starting with '!' says to quote it",
+                has(flagError("flags:\n  - name: Z\n    expr: !A.0\n    target: {reg: F, bit: 0}\n"),
+                        "Flag load failed", "unknown YAML tag !A.0", "quote"));
     }
 
     private static void integerFormats() {
