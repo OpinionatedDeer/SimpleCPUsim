@@ -7,6 +7,8 @@ The JavaFX `CpuSimulatorUI` (and `CPUGUITest`) were removed; they are in git his
 - The old memory list sorted by formatted string (DEC put `10` before `9`; LITTLE multi-byte addresses sorted by raw bytes).
 - Show values in numeric order per endianness (old HEX/BIN showed raw storage order), and show flags.
 - `Registers.getRegisterNames()` is a HashMap key set, so register order is arbitrary.
+- Threading (decided 2026-12-04): the UI calls `step()` itself, from a step button or a timer, on the UI
+  thread. The simulator stays single-threaded and not thread-safe; don't call `run()` from the UI thread.
 
 ## Backend
 - Memory addresses match by exact bytes: `[05]` != `[05 00]`. Deliberate for now (address width = PC width);
@@ -15,7 +17,8 @@ The JavaFX `CpuSimulatorUI` (and `CPUGUITest`) were removed; they are in git his
   a transfer within one register behaves like memmove.
 - No arithmetic beyond +/-1 (no ADD/SUB between registers), no memory store/load micro-ops, no jumps/branches,
   no conditional micro-ops on flags yet.
-- `CPU.run()` loops until halt with no step limit.
+- `CPU.run()` loops until halt or `stop()`, with no step limit (by design): a program that never halts
+  never returns. The UI drives `step()` instead.
 
 ## Fixed bugs
 B1-B18 from the 2026-10-09 audit are fixed; their tests are now plain `check`s. No confirmed bugs are open.

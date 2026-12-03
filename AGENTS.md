@@ -46,6 +46,8 @@ Single package `sim` under `src/main/java/sim/`.
   The instruction register name is set per CPU (`setInstructionRegister`, default `"IR"`).
 - **Memory** cells may be multi-byte (CPU-defined) but not empty; `FetchNext` appends the whole cell.
   Addresses match by exact bytes, so address width must equal PC width.
+- **Threading**: single-threaded, not thread-safe. The (future) UI calls `step()` from a button or timer on
+  its own thread; `run()` has no step limit by design.
 - `CPU.copy()` is meant for undo history: it must deep-copy registers, memory, CU position, prev
   snapshot, halted state and the instruction register name (flag definitions are shared, immutable).
 - **YAML numbers** go through `YamlUtil.loadSection`: only decimal (`010` is ten) and `0x` hex are ints,
