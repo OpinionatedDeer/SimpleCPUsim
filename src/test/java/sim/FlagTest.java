@@ -456,6 +456,17 @@ public class FlagTest {
                             && m.contains(c[0]));
         }
         check("bit index 2147483647 (Integer.MAX_VALUE) still parses", !throwsOn(() -> FlagExprParser.parse("A.2147483647")));
+
+        // --- Digits are ASCII only (Arabic-Indic 3, fullwidth 3), like YAML byte values ---
+        String[][] nonAscii = {{"A.٣", "3"}, {"prev.A.３", "8"}, {"A.3٣", "4"}};
+        boolean rejected = true;
+        for (String[] c : nonAscii) {
+            String m = errorOf(() -> FlagExprParser.parse(c[0]));
+            rejected &= m != null && m.contains("Invalid character") && m.matches("(?s).*column " + c[1] + "\\b.*");
+        }
+        check("non-ASCII digits in a bit index are an invalid character at their column", rejected);
+        check("a non-ASCII digit inside a register name is part of the name",
+                !throwsOn(() -> FlagExprParser.parse("A٣.0")));
     }
 
     private static void prevSemantics() {

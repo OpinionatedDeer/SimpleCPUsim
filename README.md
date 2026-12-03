@@ -100,6 +100,7 @@ Registers must be loaded before flags (`FlagLoader.load(path, flags, registers)`
 every register and bit index. Pass the same `Flags` and `Registers`
 to `MicroCodeLoader.load(path, cu, flags, registers)` to catch undefined flag names and unknown register
 names at load time (either may be `null` to skip that check).
+Digits in expressions are ASCII `0`-`9` only.
 
 Endianness applies consistently: `IncReg`, `DecReg`, the PC increment in `FetchNext`, and flag bit
 numbering all treat the last byte (`BIG`) or first byte (`LITTLE`) as least
