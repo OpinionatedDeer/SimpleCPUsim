@@ -36,10 +36,21 @@ Fixed in the 2026-12-04 review:
 
 New confirmed bugs get the next id (B25, ...) and a `knownBug("[B25] ...")` test until fixed.
 
+## Design decisions (2026-12-04)
+- A step that faults is not counted in `getIteration()` and does not fire `onStepComplete`: the counter
+  shows completed steps only, and the thrown `CpuFault` is the signal.
+- Loaders return new objects, so a failed load never leaves a partly filled one behind.
+- Unknown keys inside YAML entries are rejected; other top-level sections are ignored.
+
+## Postponed
+- Flag expressions can't read IR bits (IR is declared size 0, so validation rejects them). Revisit with
+  conditional micro-ops / branches, which are what would act on instruction bits.
+- Performance: flag bit reads copy the whole register per reference, and `snapshotPrev()` copies every
+  register before each non-Flag micro-op. Leave until a real configuration is measurably slow.
+
 ## Open questions (design, not bugs)
-- Should a step that faults count in `getIteration()` / fire `onStepComplete`? (Today: no.)
-- Should flag expressions be able to read IR bits? (Today: IR is declared size 0, so validation rejects them.)
-- Flag bit reads copy the whole register per reference: slow only for very long expressions over large registers.
+- `CPU.copy()` carries over `onStepComplete`. Harmless if the callback reads whichever CPU the UI currently
+  holds, wrong if it captures a specific CPU. Decide with the UI.
 
 ## config/
 - `config/8085/` is stale: uses `NOP`, `LoadRegFromMem`, `StoreRegToMem` which don't exist, and a

@@ -65,6 +65,7 @@ public class CPU {
         return instructionRegister;
     }
 
+    /** Called after each completed step; not after a step that throws a CpuFault. */
     public void setOnStepComplete(Runnable onStepComplete){
     	this.onStepComplete = onStepComplete;
     }
@@ -121,6 +122,7 @@ public class CPU {
         return halted;
     }
 
+    /** Completed steps; a step that throws a CpuFault is not counted. */
     public BigInteger getIteration() {
         return iteration;
     }
