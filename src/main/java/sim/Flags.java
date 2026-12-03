@@ -88,7 +88,10 @@ class FlagDefinition {
     public String getTargetReg() { return targetReg; }
     public int getTargetBit() { return targetBit; }
 
-    /** Check that every referenced register exists and every bit index fits. */
+    /**
+     * Check that every referenced register exists and every bit index fits its declared size
+     * (a register can grow at run time, but ClearIR shrinks it back to the declared size).
+     */
     public void validate(Registers regs) {
         List<BitRef> refs = new ArrayList<>();
         expr.collectRefs(refs);
@@ -98,7 +101,7 @@ class FlagDefinition {
             if (!regs.getRegisterNames().contains(ref.reg)) {
                 throw new RuntimeException("Flag " + name + ": register not found: " + ref.reg);
             }
-            long bits = regs.read(ref.reg).getSize() * 8L;   // long: size * 8 can't overflow
+            long bits = regs.getDeclaredSize(ref.reg) * 8L;   // long: size * 8 can't overflow
             if (ref.bit >= bits) {
                 throw new RuntimeException("Flag " + name + ": bit " + ref.bit
                         + " out of range for register " + ref.reg + " (" + bits + " bits)");

@@ -65,6 +65,13 @@ public class FlagTest {
         return "  - name: " + name + "\n    expr: \"" + expr + "\"\n    target: { reg: F, bit: " + bit + " }\n";
     }
 
+    /** m contains every part. */
+    private static boolean has(String m, String... parts) {
+        if (m == null) return false;
+        for (String p : parts) if (!m.contains(p)) return false;
+        return true;
+    }
+
     /** A(1), F(2), IR(0): what the validation and loader cases run against. */
     private static Registers vregs() {
         Registers r = new Registers();
@@ -662,6 +669,18 @@ public class FlagTest {
         m = errorOf(() -> new FlagDefinition("IRQ", "IR.0", "F", 0).validate(vr));
         check("IR.0 with IR declared size 0: if rejected, says register IR has 0 bits",
                 m == null || (m.contains("IR") && m.contains("0 bits")));
+        // Validation uses the declared size: ClearIR shrinks a grown register back to it
+        Registers grown = vregs();
+        grown.appendToReg("IR", (byte) 0x01);
+        grown.appendToReg("A", (byte) 0x02);
+        String mIr = errorOf(() -> new FlagDefinition("GIR", "IR.0", "F", 0).validate(grown));
+        String mA = errorOf(() -> new FlagDefinition("GA", "A.8", "F", 0).validate(grown));
+        String mT = errorOf(() -> new FlagDefinition("GT", "1", "A", 8).validate(grown));
+        check("bits past the declared size of a grown register rejected (operand and target)",
+                has(mIr, "GIR", "IR", "0 bits") && has(mA, "GA", "bit 8", "register A", "8 bits")
+                        && has(mT, "GT", "bit 8", "register A", "8 bits"));
+        check("bits within the declared size of a grown register still accepted",
+                errorOf(() -> new FlagDefinition("GOK", "A.7", "A", 0).validate(grown)) == null);
         m = errorOf(() -> new FlagDefinition("MXQ", "A.2147483647", "F", 0).validate(vr));
         check("operand bit Integer.MAX_VALUE is a range error", m != null && m.contains("2147483647") && m.contains("8 bits"));
         m = errorOf(() -> new FlagDefinition("MXQ", "1", "F", Integer.MAX_VALUE).validate(vr));

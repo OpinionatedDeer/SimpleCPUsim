@@ -97,7 +97,7 @@ advance it, so a flag placed after `IncReg` can compare against the value before
 (The very first micro-op a CPU runs always takes a snapshot, even a `Flag`, so `prev` is never the live state.)
 
 Registers must be loaded before flags (`FlagLoader.load(path, flags, registers)`), which validates
-every register and bit index. Pass the same `Flags` and `Registers`
+every register and bit index against the register's declared size. Pass the same `Flags` and `Registers`
 to `MicroCodeLoader.load(path, cu, flags, registers)` to catch undefined flag names and unknown register
 names at load time (either may be `null` to skip that check).
 Digits in expressions are ASCII `0`-`9` only.

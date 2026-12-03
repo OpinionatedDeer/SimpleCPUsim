@@ -126,6 +126,15 @@ public class Registers {
         regs.put(name, new Buffer(declaredSizes.get(name)));
     }
 
+    /** Size given at addReg; the current size may be larger after appendToReg. */
+    public int getDeclaredSize(String name) {
+        Integer size = declaredSizes.get(name);
+        if (size == null) {
+            throw new RuntimeException("Register not found: " + name);
+        }
+        return size;
+    }
+
     public java.util.Set<String> getRegisterNames(){
     	return regs.keySet();
     }
