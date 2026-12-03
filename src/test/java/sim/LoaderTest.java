@@ -141,6 +141,7 @@ public class LoaderTest {
         integerFormats();
         duplicatesAndMerges();
         allLoaders();
+        textLoaders();
 
         finish("LOADER");
     }
@@ -629,5 +630,49 @@ public class LoaderTest {
             check(e.getKey() + ": errors start with \"" + l.prefix().trim() + "\"",
                     ml != null && ml.startsWith(l.prefix()) && ms.startsWith(l.prefix()) && mm != null && mm.startsWith(l.prefix()));
         }
+    }
+
+    /** loadText (used by the web UI) must accept and reject exactly what load accepts and rejects. */
+    private static void textLoaders() {
+        // --- loadText ---
+        String all = "registers:\n  - {name: A, size: 1, init: [0x05]}\n  - {name: IR, size: 0}\n"
+                + "flags:\n  - {name: Z, expr: \"!A.0\", target: {reg: A, bit: 7}}\n"
+                + "microcode:\n  []:\n    - {type: IncReg, reg: A}\n    - {type: Flag, name: Z}\n";
+        Registers r = RegisterLoader.loadText(all);
+        Flags f = FlagLoader.loadText(all, r);
+        ControlUnit cu = MicroCodeLoader.loadText(all, f, r);
+        CPU cpu = new CPU(new Memory(), r, cu, f, Endianness.BIG);
+        cpu.step();
+        cpu.step();
+        check("loadText: registers, flags and microcode from one text run (A 05 -> 06, Z = !A.0 -> bit 7 set)",
+                cpu.reg.read("A").equals(buf(0x86)));
+
+        String[] bad = {
+                "registers:\n  - {name: A, size: 1, inti: [1]}\n",
+                "registers:\n  - {name: A, size: 1}\n  - {name: A, size: 1}\n",
+                "registers: [\n",
+                "registers:\n  - {name: A, size: 1}\nregisters: []\n",
+                "flags:\n  - {name: Z, expr: !A.0, target: {reg: A, bit: 0}}\n",
+                "flags:\n  - {name: Z, expr: \"B.0\", target: {reg: A, bit: 0}}\n",
+                "microcode:\n  0x01:\n    - {type: IncReg, reg: B}\n",
+                "microcode:\n  1: [{type: End}]\n  0x01: [{type: End}]\n",
+                "- just a list\n",
+                "",
+        };
+        Registers regs = new Registers();
+        regs.addReg("A", 1);
+        for (int i = 0; i < bad.length; i++) {
+            String text = bad[i];
+            String path = yaml("text" + i + ".yaml", text);
+            String rf = errorOf(() -> RegisterLoader.load(path)), rt = errorOf(() -> RegisterLoader.loadText(text));
+            String ff = errorOf(() -> FlagLoader.load(path, regs)), ft = errorOf(() -> FlagLoader.loadText(text, regs));
+            String mf = errorOf(() -> MicroCodeLoader.load(path, null, regs));
+            String mt = errorOf(() -> MicroCodeLoader.loadText(text, null, regs));
+            check("loadText gives the same result as load for bad input #" + (i + 1),
+                    java.util.Objects.equals(rf, rt) && java.util.Objects.equals(ff, ft) && java.util.Objects.equals(mf, mt)
+                            && (rf != null || ff != null || mf != null));
+        }
+        check("loadText(null) is rejected", throwsOn(() -> RegisterLoader.loadText(null))
+                && throwsOn(() -> FlagLoader.loadText(null, regs)) && throwsOn(() -> MicroCodeLoader.loadText(null, null, null)));
     }
 }

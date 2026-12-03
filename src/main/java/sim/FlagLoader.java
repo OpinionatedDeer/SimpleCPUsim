@@ -2,6 +2,7 @@ package sim;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 public class FlagLoader {
 
@@ -16,10 +17,21 @@ public class FlagLoader {
         if (filePath == null || registers == null) {
             throw new IllegalArgumentException("File path and Registers cannot be null");
         }
+        return build(() -> YamlUtil.loadSection(filePath, "flags"), registers);
+    }
 
+    /** Like load, from YAML text instead of a file. */
+    public static Flags loadText(String yamlText, Registers registers) {
+        if (yamlText == null || registers == null) {
+            throw new IllegalArgumentException("YAML text and Registers cannot be null");
+        }
+        return build(() -> YamlUtil.textSection(yamlText, "flags"), registers);
+    }
+
+    private static Flags build(Supplier<Object> section, Registers registers) {
         Flags flags = new Flags();
         try {
-            Object flagsObj = YamlUtil.loadSection(filePath, "flags");
+            Object flagsObj = section.get();
             if (!(flagsObj instanceof List)) {
                 throw new RuntimeException("'flags' must be a list");
             }

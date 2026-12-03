@@ -2,6 +2,7 @@ package sim;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 public class RegisterLoader {
 
@@ -12,10 +13,21 @@ public class RegisterLoader {
         if (filePath == null) {
             throw new IllegalArgumentException("File path cannot be null");
         }
+        return build(() -> YamlUtil.loadSection(filePath, "registers"));
+    }
 
+    /** Like load, from YAML text instead of a file. */
+    public static Registers loadText(String yamlText) {
+        if (yamlText == null) {
+            throw new IllegalArgumentException("YAML text cannot be null");
+        }
+        return build(() -> YamlUtil.textSection(yamlText, "registers"));
+    }
+
+    private static Registers build(Supplier<Object> section) {
         Registers registers = new Registers();
         try {
-            Object regsObj = YamlUtil.loadSection(filePath, "registers");
+            Object regsObj = section.get();
             if (!(regsObj instanceof List)) {
                 throw new RuntimeException("'registers' must be a list");
             }

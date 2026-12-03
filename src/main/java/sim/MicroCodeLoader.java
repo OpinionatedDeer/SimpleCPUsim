@@ -33,10 +33,21 @@ public class MicroCodeLoader {
         if (filePath == null) {
             throw new IllegalArgumentException("File path cannot be null");
         }
+        return build(() -> YamlUtil.loadSection(filePath, "microcode"), flags, registers);
+    }
 
+    /** Like load, from YAML text instead of a file. */
+    public static ControlUnit loadText(String yamlText, Flags flags, Registers registers) {
+        if (yamlText == null) {
+            throw new IllegalArgumentException("YAML text cannot be null");
+        }
+        return build(() -> YamlUtil.textSection(yamlText, "microcode"), flags, registers);
+    }
+
+    private static ControlUnit build(Supplier<Object> section, Flags flags, Registers registers) {
         ControlUnit cu = new ControlUnit();
         try {
-            Object mcObj = YamlUtil.loadSection(filePath, "microcode");
+            Object mcObj = section.get();
             if (!(mcObj instanceof Map)) {
                 throw new RuntimeException("'microcode' must be a map");
             }
