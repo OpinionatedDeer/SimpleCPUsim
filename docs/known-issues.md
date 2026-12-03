@@ -24,7 +24,7 @@ The JavaFX `CpuSimulatorUI` (and `CPUGUITest`) were removed; they are in git his
 ## Fixed bugs
 B1-B18 from the 2026-10-09 audit are fixed; their tests are now plain `check`s. No confirmed bugs are open.
 Fixed in the 2026-12-04 review:
-- B19: micro-op register names were not checked at load (`MicroCodeLoader.load(path, cu, flags, registers)`).
+- B19: micro-op register names were not checked at load (now `MicroCodeLoader.load(path, flags, registers)`).
 - B20: flag expressions read non-ASCII digits (e.g. `A.٣`) as bit indices.
 - B21: flag validation used a register's current (possibly grown) size instead of its declared size.
 - B22: non-string `expr` values (`true`, `1`, lists) were stringified, giving misleading parse errors;
@@ -37,7 +37,6 @@ Fixed in the 2026-12-04 review:
 New confirmed bugs get the next id (B25, ...) and a `knownBug("[B25] ...")` test until fixed.
 
 ## Open questions (design, not bugs)
-- Should a failed load leave the passed-in `Registers`/`ControlUnit`/`Flags` partly filled? (Today: yes.)
 - Should unknown YAML keys (e.g. a typo `inti:`) be rejected? (Today: ignored.)
 - Should a step that faults count in `getIteration()` / fire `onStepComplete`? (Today: no.)
 - Should flag expressions be able to read IR bits? (Today: IR is declared size 0, so validation rejects them.)

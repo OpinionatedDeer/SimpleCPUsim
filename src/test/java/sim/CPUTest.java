@@ -16,17 +16,13 @@ public class CPUTest {
     static final int[] FLAG_PROGRAM = {0x80, 0x50, 0x80, 0x51, 0x80, 0x50, 0xFF};
 
     // Fixtures are loaded once; each CPU gets copies of the loaded registers and microcode
-    static final Registers yamlRegs = new Registers(), flagRegs = new Registers();
-    static final ControlUnit yamlCu = new ControlUnit(), flagCu = new ControlUnit();
-    static final Flags flags = new Flags();
+    static final Registers yamlRegs = RegisterLoader.load("src/test/resources/CPUTest/registers.yaml");
+    static final ControlUnit yamlCu = MicroCodeLoader.load("src/test/resources/CPUTest/microcode.yaml");
+    static final Registers flagRegs = RegisterLoader.load("src/test/resources/FlagTest/registers.yaml");
+    static final Flags flags = FlagLoader.load("src/test/resources/FlagTest/flags.yaml", flagRegs);
+    static final ControlUnit flagCu = MicroCodeLoader.load("src/test/resources/FlagTest/microcode.yaml", flags, flagRegs);
 
     public static void main(String[] args) {
-        RegisterLoader.loadRegistersFromYaml("src/test/resources/CPUTest/registers.yaml", yamlRegs);
-        MicroCodeLoader.load("src/test/resources/CPUTest/microcode.yaml", yamlCu);
-        RegisterLoader.loadRegistersFromYaml("src/test/resources/FlagTest/registers.yaml", flagRegs);
-        FlagLoader.load("src/test/resources/FlagTest/flags.yaml", flags, flagRegs);
-        MicroCodeLoader.load("src/test/resources/FlagTest/microcode.yaml", flagCu, flags);
-
         // --- construction ---
         check("CPU rejects null components",
                 throwsOn(() -> new CPU(null, new Registers(), new ControlUnit(), LE))
@@ -40,10 +36,8 @@ public class CPUTest {
                 !fresh.isRunning() && !fresh.isHalted() && it(fresh) == 0);
 
         // --- YAML program: INC A, INC A, DEC A, INC A, HALT ---
-        Registers regs = new Registers();
-        RegisterLoader.loadRegistersFromYaml("src/test/resources/CPUTest/registers.yaml", regs);
-        ControlUnit cu = new ControlUnit();
-        MicroCodeLoader.load("src/test/resources/CPUTest/microcode.yaml", cu);
+        Registers regs = RegisterLoader.load("src/test/resources/CPUTest/registers.yaml");
+        ControlUnit cu = MicroCodeLoader.load("src/test/resources/CPUTest/microcode.yaml");
         CPU cpu = new CPU(mem(PROGRAM), regs, cu, LE);
         List<String> seen = new ArrayList<>();
         cpu.setOnStepComplete(() -> seen.add(cpu.cu.getState() + "/" + cpu.isHalted()));

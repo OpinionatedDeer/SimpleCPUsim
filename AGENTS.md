@@ -29,6 +29,8 @@ Single package `sim` under `src/main/java/sim/`.
   (which register / instruction / micro-op) in error messages. Open files with try-with-resources.
 - `Registers.read` returns a copy; modify the copy and `write` it back.
 - Throw `RuntimeException` with a descriptive message; loaders wrap errors as "X load failed: ...".
+- Loaders return a new object (`RegisterLoader.load(path)`, `FlagLoader.load(path, regs)`,
+  `MicroCodeLoader.load(path, flags, regs)`) and never fill a caller's object, so a failed load leaves nothing behind.
 
 ## Semantics that are easy to break
 - **Endianness** is a CPU setting. `MicroOp.addOne` (Inc/Dec/PC increment) and `Buffer.getBit/setBit`

@@ -5,11 +5,13 @@ import java.util.Map;
 
 public class RegisterLoader {
 
-    public static void loadRegistersFromYaml(String filePath, Registers registers) {
-        if (filePath == null || registers == null) {
-            throw new IllegalArgumentException("File path and Registers cannot be null");
+    /** Load registers from YAML into a new Registers; on any error nothing is returned. */
+    public static Registers load(String filePath) {
+        if (filePath == null) {
+            throw new IllegalArgumentException("File path cannot be null");
         }
 
+        Registers registers = new Registers();
         try {
             Object regsObj = YamlUtil.loadSection(filePath, "registers");
             if (!(regsObj instanceof List)) {
@@ -62,6 +64,7 @@ public class RegisterLoader {
         } catch (Exception e) {
             throw new RuntimeException("Register load failed: " + e.getMessage(), e);
         }
+        return registers;
     }
 
     private static Buffer parseBuffer(List<?> list, String ctx) {

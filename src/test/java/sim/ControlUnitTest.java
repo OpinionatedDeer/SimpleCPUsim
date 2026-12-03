@@ -325,8 +325,7 @@ public class ControlUnitTest {
         Path mcFile = Files.createTempFile("cu-undefined-flag", ".yaml");
         mcFile.toFile().deleteOnExit();
         Files.writeString(mcFile, "microcode:\n  0x01:\n    - type: Flag\n      name: NOPE\n    - type: End\n");
-        ControlUnit loaded = new ControlUnit();
-        MicroCodeLoader.load(mcFile.toString(), loaded);   // no Flags: names not checked at load
+        ControlUnit loaded = MicroCodeLoader.load(mcFile.toString());   // no Flags: names not checked at load
         Registers lr = new Registers();
         lr.addReg("PC", 1);
         lr.addReg("IR", 0);

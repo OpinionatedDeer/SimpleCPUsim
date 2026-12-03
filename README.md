@@ -98,10 +98,19 @@ Expression rules:
 advance it, so a flag placed after `IncReg` can compare against the value before the increment.
 (The very first micro-op a CPU runs always takes a snapshot, even a `Flag`, so `prev` is never the live state.)
 
-Registers must be loaded before flags (`FlagLoader.load(path, flags, registers)`), which validates
-every register and bit index against the register's declared size. Pass the same `Flags` and `Registers`
-to `MicroCodeLoader.load(path, cu, flags, registers)` to catch undefined flag names and unknown register
-names at load time (either may be `null` to skip that check).
+Each loader returns a new object, and a failed load throws without returning anything:
+
+```java
+Registers regs = RegisterLoader.load("registers.yaml");
+Flags flags = FlagLoader.load("flags.yaml", regs);            // checks every register and bit index
+ControlUnit cu = MicroCodeLoader.load("microcode.yaml", flags, regs);
+CPU cpu = new CPU(memory, regs, cu, flags, Endianness.BIG);
+```
+
+Registers must be loaded first. `FlagLoader` validates every register and bit index against the register's
+declared size. `MicroCodeLoader` rejects undefined flag names and unknown register names; pass `null` for
+`flags` or `registers` to skip that check (`MicroCodeLoader.load(path)` skips both). One file may hold
+all three sections.
 Digits in expressions are ASCII `0`-`9` only.
 
 Endianness applies consistently: `IncReg`, `DecReg`, the PC increment in `FetchNext`, and flag bit

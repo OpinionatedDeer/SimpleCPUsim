@@ -90,8 +90,7 @@ public class MicroOpTest {
         check("AndReg size mismatch throws", threw);
 
         // --- Bitwise ops loaded from microcode YAML ---
-        ControlUnit cu = new ControlUnit();
-        MicroCodeLoader.load("src/test/resources/MicroOpTest/microcode.yaml", cu);
+        ControlUnit cu = MicroCodeLoader.load("src/test/resources/MicroOpTest/microcode.yaml");
         Registers r = new Registers();
         r.addReg("IR", 1);
         r.addReg("A", 1);
@@ -348,13 +347,13 @@ public class MicroOpTest {
         check("FetchNext(PC, PC) rejected by the constructor, naming the register",
                 pcIr instanceof IllegalArgumentException && pcIr.getMessage() != null && pcIr.getMessage().contains("PC"));
         String emptyKey = tempYaml("microcode:\n  []:\n    - {type: FetchNext, pc: PC, ir: PC}\n");
-        String loadMsg = errorOf(() -> MicroCodeLoader.load(emptyKey, new ControlUnit()));
+        String loadMsg = errorOf(() -> MicroCodeLoader.load(emptyKey));
         check("FetchNext pc == ir rejected at load, with instruction [] and micro-op #1 context",
                 loadMsg != null && loadMsg.contains("[]") && loadMsg.contains("#1")
                         && loadMsg.contains("FetchNext") && loadMsg.contains("PC"));
         String hexKey = tempYaml("microcode:\n  [0x80, 0x50]:\n    - {type: End}\n"
                 + "    - {type: FetchNext, pc: IR, ir: IR}\n");
-        String hexMsg = errorOf(() -> MicroCodeLoader.load(hexKey, new ControlUnit()));
+        String hexMsg = errorOf(() -> MicroCodeLoader.load(hexKey));
         check("FetchNext pc == ir load error names instruction 8050H, micro-op #2 and the register",
                 hexMsg != null && hexMsg.contains("8050H") && hexMsg.contains("#2") && hexMsg.contains("IR"));
 

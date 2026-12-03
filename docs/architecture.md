@@ -13,7 +13,7 @@
 | `ControlUnit` | Maps IR contents -> micro-op list. `step()` runs exactly one micro-op. Tracks position in the current list and `CUState` (FETCH / EXECUTE / HALT). |
 | `CPU` | Holds `reg`, `memory`, `cu`, `flags`, endianness, running/halted, iteration count, prev-register snapshot. `copy()` for undo. |
 | `Flags`, `FlagDefinition`, `FlagExpr*`, `FlagExprParser` | Flag definitions and the expression parser/evaluator (all in `Flags.java`). |
-| `RegisterLoader`, `MicroCodeLoader`, `FlagLoader` | YAML -> objects. `YamlUtil` holds shared parsing helpers. |
+| `RegisterLoader`, `MicroCodeLoader`, `FlagLoader` | YAML -> a new object per call (nothing partly filled on failure). `YamlUtil` holds shared parsing helpers. |
 
 ## Execution model
 1. IR starts empty. Microcode for `[]` (empty IR) is typically `FetchNext`, which appends memory[PC] to IR and increments PC.

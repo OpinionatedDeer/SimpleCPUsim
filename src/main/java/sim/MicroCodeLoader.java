@@ -7,24 +7,22 @@ import java.util.function.Supplier;
 
 public class MicroCodeLoader {
 
-    public static void load(String filePath, ControlUnit cu) {
-        load(filePath, cu, null);
-    }
-
-    /** If flags is non-null, every Flag micro-op must name a defined flag. */
-    public static void load(String filePath, ControlUnit cu, Flags flags) {
-        load(filePath, cu, flags, null);
+    /** Load microcode into a new ControlUnit without checking flag or register names. */
+    public static ControlUnit load(String filePath) {
+        return load(filePath, null, null);
     }
 
     /**
+     * Load microcode into a new ControlUnit; on any error nothing is returned.
      * If flags is non-null, every Flag micro-op must name a defined flag.
      * If registers is non-null, every register a micro-op names must exist.
      */
-    public static void load(String filePath, ControlUnit cu, Flags flags, Registers registers) {
-        if (filePath == null || cu == null) {
-            throw new IllegalArgumentException("File path and ControlUnit cannot be null");
+    public static ControlUnit load(String filePath, Flags flags, Registers registers) {
+        if (filePath == null) {
+            throw new IllegalArgumentException("File path cannot be null");
         }
 
+        ControlUnit cu = new ControlUnit();
         try {
             Object mcObj = YamlUtil.loadSection(filePath, "microcode");
             if (!(mcObj instanceof Map)) {
@@ -75,6 +73,7 @@ public class MicroCodeLoader {
         } catch (Exception e) {
             throw new RuntimeException("Microcode load failed: " + e.getMessage(), e);
         }
+        return cu;
     }
 
     private static MicroOp parseOp(Map<?, ?> opMap, Flags flags, Registers registers, String ctx) {

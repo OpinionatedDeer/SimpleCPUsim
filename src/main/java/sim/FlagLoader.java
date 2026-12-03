@@ -6,14 +6,15 @@ import java.util.Map;
 public class FlagLoader {
 
     /**
-     * Load flag definitions from YAML. Registers must already be loaded so
-     * every referenced register and bit can be validated up front.
+     * Load flag definitions from YAML into a new Flags; on any error nothing is returned.
+     * Registers must already be loaded so every referenced register and bit can be validated up front.
      */
-    public static void load(String filePath, Flags flags, Registers registers) {
-        if (filePath == null || flags == null || registers == null) {
-            throw new IllegalArgumentException("File path, Flags and Registers cannot be null");
+    public static Flags load(String filePath, Registers registers) {
+        if (filePath == null || registers == null) {
+            throw new IllegalArgumentException("File path and Registers cannot be null");
         }
 
+        Flags flags = new Flags();
         try {
             Object flagsObj = YamlUtil.loadSection(filePath, "flags");
             if (!(flagsObj instanceof List)) {
@@ -70,6 +71,7 @@ public class FlagLoader {
         } catch (Exception e) {
             throw new RuntimeException("Flag load failed: " + e.getMessage(), e);
         }
+        return flags;
     }
 
     private static String yamlKind(Object v) {

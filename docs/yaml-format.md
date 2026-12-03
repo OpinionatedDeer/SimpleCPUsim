@@ -73,7 +73,8 @@ microcode:
 | `Flag` | `name` |
 | `End` | — |
 
-Pass `Flags` to `MicroCodeLoader.load(path, cu, flags)` to validate flag names at load time.
+`MicroCodeLoader.load(path, flags, registers)` validates flag and register names at load time
+(`null` skips that check).
 Two keys for the same bytes (`1`, `0x01`, `[1]`, `"0x01"`) are rejected, and `FetchNext` needs different
 `pc` and `ir` registers. The instruction register is `IR` unless set with `CPU.setInstructionRegister`.
 

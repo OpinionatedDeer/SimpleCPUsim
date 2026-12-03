@@ -83,7 +83,7 @@ public class FlagTest {
 
     private static String loadError(String content) {
         String path = yaml(content);
-        return errorOf(() -> FlagLoader.load(path, new Flags(), vregs()));
+        return errorOf(() -> FlagLoader.load(path, vregs()));
     }
 
     /** Flags targeting F, from (name, expr, bit) triples. */
@@ -320,16 +320,12 @@ public class FlagTest {
         // --- Microcode validation ---
         Flags empty = new Flags();
         check("error: microcode references undefined flag",
-                throwsOn(() -> MicroCodeLoader.load("src/test/resources/FlagTest/bad_microcode.yaml",
-                        new ControlUnit(), empty)));
+                throwsOn(() -> MicroCodeLoader.load("src/test/resources/FlagTest/bad_microcode.yaml", empty, null)));
 
         // --- Full CPU run ---
-        Registers r = new Registers();
-        RegisterLoader.loadRegistersFromYaml("src/test/resources/FlagTest/registers.yaml", r);
-        Flags flags = new Flags();
-        FlagLoader.load("src/test/resources/FlagTest/flags.yaml", flags, r);
-        ControlUnit cu = new ControlUnit();
-        MicroCodeLoader.load("src/test/resources/FlagTest/microcode.yaml", cu, flags);
+        Registers r = RegisterLoader.load("src/test/resources/FlagTest/registers.yaml");
+        Flags flags = FlagLoader.load("src/test/resources/FlagTest/flags.yaml", r);
+        ControlUnit cu = MicroCodeLoader.load("src/test/resources/FlagTest/microcode.yaml", flags, r);
 
         /*
            00: 80 50  INC A   FF -> 00   Z=1 C=1
@@ -726,11 +722,10 @@ public class FlagTest {
         check("target bit 16 on 2-byte F rejected at load", m != null && m.contains("BIGQ") && m.contains("16 bits"));
 
         // --- Target bit integers: decimal (leading zeros allowed) or 0x hex only ---
-        Flags oct = new Flags();
         String octPath = yaml("flags:\n" + entry("OCT", "A.0", "010") + entry("HEX", "A.0", "0x0B"));
-        Throwable t = thrown(() -> FlagLoader.load(octPath, oct, vregs()));
+        Flags oct = orNull(() -> FlagLoader.load(octPath, vregs()));
         check("target bit 010 loads as decimal bit 10 (not octal 8), 0x0B as bit 11",
-                t == null && oct.get("OCT").getTargetBit() == 10 && oct.get("HEX").getTargetBit() == 11);
+                oct != null && oct.get("OCT").getTargetBit() == 10 && oct.get("HEX").getTargetBit() == 11);
         for (String bit : new String[]{"0b1", "1_0", "1:30", "0x1_0", "\"10\""}) {
             m = loadError("flags:\n" + entry("NIQ", "A.0", bit));
             check("target bit " + bit + " is not an integer: rejected naming the flag and 'bit'",
@@ -749,9 +744,10 @@ public class FlagTest {
         check("100000-term '|' chain parses and evaluates on a 1 MiB stack (-> A.0 = 1)",
                 Boolean.TRUE.equals(evalOnFixedStack(chain, cur, prev)));
         String chainPath = yaml("flags:\n" + entry("CHAIN", chain, "0"));
-        Flags chainFlags = new Flags();
-        Throwable t = onFixedStack(() -> FlagLoader.load(chainPath, chainFlags, vregs()));
-        check("FlagLoader loads and validates a 100000-term chain on a 1 MiB stack", t == null && chainFlags.has("CHAIN"));
+        Flags[] chainFlags = {null};
+        Throwable t = onFixedStack(() -> chainFlags[0] = FlagLoader.load(chainPath, vregs()));
+        check("FlagLoader loads and validates a 100000-term chain on a 1 MiB stack",
+                t == null && chainFlags[0].has("CHAIN"));
         String badChain = "0" + "|0".repeat(99_998) + "|Nope.0";
         t = onFixedStack(() -> new FlagDefinition("BADCH", badChain, "F", 0).validate(vregs()));
         check("validate reaches the last of 100000 terms: unknown register Nope",
@@ -763,7 +759,7 @@ public class FlagTest {
         check("50000 nested parens: a RuntimeException (not StackOverflowError) at the 257th '(', column 257",
                 t instanceof RuntimeException && tooDeep(t.getMessage(), 257));
         String deepPath = yaml("flags:\n" + entry("DEEP", parens, "0"));
-        t = onFixedStack(() -> FlagLoader.load(deepPath, new Flags(), vregs()));
+        t = onFixedStack(() -> FlagLoader.load(deepPath, vregs()));
         check("FlagLoader, 50000 nested parens: 'Flag load failed', flag DEEP, nesting error at column 257",
                 t instanceof RuntimeException && t.getMessage().startsWith("Flag load failed")
                         && t.getMessage().contains("DEEP") && tooDeep(t.getMessage(), 257));

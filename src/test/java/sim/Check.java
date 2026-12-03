@@ -39,6 +39,16 @@ final class Check {
         }
     }
 
+    /** What s returns, or null if it throws anything (printed, as in thrown). */
+    static <T> T orNull(java.util.function.Supplier<T> s) {
+        try {
+            return s.get();
+        } catch (Throwable t) {
+            System.out.println("     (thrown: " + t + ")");
+            return null;
+        }
+    }
+
     /** True if r throws a RuntimeException; prints its message. */
     static boolean throwsOn(Runnable r) {
         try {
