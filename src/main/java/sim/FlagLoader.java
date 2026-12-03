@@ -38,6 +38,11 @@ public class FlagLoader {
                 if (exprObj == null) {
                     throw new RuntimeException(ctx + ": missing 'expr'");
                 }
+                // Strings only: YAML turns an unquoted 1, 01 or 0x1 into the same number, and true into a boolean
+                if (!(exprObj instanceof String expr)) {
+                    throw new RuntimeException(ctx + ": 'expr' must be a string; quote it (expr: \"...\"), got "
+                            + yamlKind(exprObj) + " " + exprObj);
+                }
 
                 Object targetObj = flag.get("target");
                 if (!(targetObj instanceof Map)) {
@@ -50,7 +55,7 @@ public class FlagLoader {
 
                 FlagDefinition def;
                 try {
-                    def = new FlagDefinition(name, exprObj.toString(), reg, bit);
+                    def = new FlagDefinition(name, expr, reg, bit);
                 } catch (RuntimeException e) {
                     throw new RuntimeException(ctx + ": " + e.getMessage(), e);
                 }
@@ -67,5 +72,13 @@ public class FlagLoader {
         } catch (Exception e) {
             throw new RuntimeException("Flag load failed: " + e.getMessage(), e);
         }
+    }
+
+    private static String yamlKind(Object v) {
+        if (v instanceof Boolean) return "a boolean";
+        if (v instanceof Number) return "a number";
+        if (v instanceof List) return "a list";
+        if (v instanceof Map) return "a map";
+        return "a " + v.getClass().getSimpleName();
     }
 }

@@ -23,8 +23,10 @@ Fixed in the 2026-12-04 review:
 - B19: micro-op register names were not checked at load (`MicroCodeLoader.load(path, cu, flags, registers)`).
 - B20: flag expressions read non-ASCII digits (e.g. `A.٣`) as bit indices.
 - B21: flag validation used a register's current (possibly grown) size instead of its declared size.
+- B22: non-string `expr` values (`true`, `1`, lists) were stringified, giving misleading parse errors;
+  `expr` must now be a string.
 
-New confirmed bugs get the next id (B22, ...) and a `knownBug("[B22] ...")` test until fixed.
+New confirmed bugs get the next id (B23, ...) and a `knownBug("[B23] ...")` test until fixed.
 
 ## Open questions (design, not bugs)
 - Should a failed load leave the passed-in `Registers`/`ControlUnit`/`Flags` partly filled? (Today: yes.)

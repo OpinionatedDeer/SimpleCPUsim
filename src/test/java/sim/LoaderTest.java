@@ -475,6 +475,21 @@ public class LoaderTest {
         check("non-string target reg rejected with flag name", has(m, "CARRY", "reg"));
         check("non-string target reg is reported as the wrong type, not missing",
                 has(m, "CARRY", "'reg'", "must be a string") && !m.contains("missing"));
+
+        // --- expr must be a YAML string; constants too ("1"), since YAML turns 1, 01 and 0x1 into the same number ---
+        String[] notStrings = {"true", "1", "0", "0x1", "1.5", "[A.0]", "{a: 1}"};
+        boolean allRejected = true;
+        for (String v : notStrings) {
+            allRejected &= has(flagError(head + "expr: " + v + ", target: {reg: F, bit: 0}}\n"),
+                    "Flag load failed", "CARRY", "'expr' must be a string", "quote");
+        }
+        check("non-string expr (bool, number, list, map) rejected: names flag, says 'expr' must be a quoted string",
+                allRejected);
+        Flags block = new Flags();
+        String blockFlag = yaml("block_flag.yaml", "flags:\n  - name: Z\n    expr: |\n      !A.0 & !A.1\n"
+                + "    target: {reg: F, bit: 0}\n");
+        check("block scalar expr is a string and loads",
+                thrown(() -> FlagLoader.load(blockFlag, block, flagRegs())) == null && block.has("Z"));
     }
 
     private static void integerFormats() {
