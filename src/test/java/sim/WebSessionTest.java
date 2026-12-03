@@ -43,7 +43,8 @@ public class WebSessionTest {
                         "{\"name\":\"A\",\"declared\":1,\"bytes\":[254],\"prev\":[254]}",
                         "{\"name\":\"Z\",\"expr\":\"!(A.0", "\"reg\":\"F\",\"bit\":6,\"value\":false}",
                         "[[0],[1]]", "{\"key\":[],\"ops\":[\"FetchNext pc=PC ir=IR\"]}",
-                        "\"halted\":false", "\"fault\":null", "\"current\":null", "\"steps\":\"0\"", "\"undo\":0"));
+                        "\"halted\":false", "\"fault\":null", "\"current\":null", "\"steps\":\"0\"", "\"undo\":0",
+                        "\"pcs\":[\"PC\"]"));
 
         String failed = s.load("cpu: {endianness: SIDEWAYS}\n");
         check("a failed load keeps the current machine", has(failed, "\"ok\":false") && s.state().equals(st));

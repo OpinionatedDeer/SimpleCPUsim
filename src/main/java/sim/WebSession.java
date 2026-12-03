@@ -5,8 +5,10 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -189,6 +191,17 @@ public class WebSession {
         for (Map.Entry<Buffer, Buffer> e : cells) {
             j.beginArray().bytes(e.getKey()).bytes(e.getValue()).endArray();
         }
+        j.endArray();
+
+        // Registers FetchNext reads addresses from, so the page can mark them in memory
+        Set<String> pcs = new LinkedHashSet<>();
+        for (List<MicroOp> list : cpu.cu.getMicrocode().values()) {
+            for (MicroOp op : list) {
+                if (op instanceof FetchNext f) pcs.add(f.pcRegister());
+            }
+        }
+        j.key("pcs").beginArray();
+        for (String pc : pcs) j.str(pc);
         j.endArray();
 
         j.key("microcode").beginArray();
