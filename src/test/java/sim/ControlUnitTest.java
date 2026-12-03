@@ -532,10 +532,36 @@ public class ControlUnitTest {
         rtCpu.start();
         rtCpu.step();
         Throwable rt = thrown(rtCpu::step);
-        check("a RuntimeException from a micro-op is wrapped as a hardware fault keeping its message and cause",
-                rt instanceof RuntimeException && rt != ise && rt.getCause() == ise
-                        && rt.getMessage().contains("Hardware Fault") && rt.getMessage().contains("synthetic state")
+        check("a RuntimeException from a micro-op is wrapped as an EXECUTE CpuFault keeping its message and cause",
+                rt instanceof CpuFault cfExec && rt != ise && rt.getCause() == ise
+                        && cfExec.getKind() == CpuFault.Kind.EXECUTE && cfExec.getDetail().equals("synthetic state")
+                        && rt.getMessage().equals("CPU execution fault: synthetic state")
                         && rtCpu.isHalted() && rtCpu.cu.getState() == CUState.HALT);
+
+        // --- Fault kinds: DECODE (IR unreadable or no microcode for it), EXECUTE (a micro-op failed) ---
+        CPU noMc = machine(LE, new Flags(), 0x42);
+        noMc.step();                      // fetch: IR = [42], which has no microcode
+        Throwable nm = thrown(noMc::step);
+        check("no microcode for the IR is a DECODE CpuFault: 'CPU decode fault: No microcode for IR 42H'",
+                nm instanceof CpuFault cfNoMc && cfNoMc.getKind() == CpuFault.Kind.DECODE
+                        && cfNoMc.getDetail().equals("No microcode for IR 42H")
+                        && nm.getMessage().equals("CPU decode fault: No microcode for IR 42H") && noMc.isHalted());
+        CPU noIr = machine(LE, new Flags(), 0x10);
+        noIr.setInstructionRegister("GONE");
+        Throwable ni = thrown(noIr::step);
+        check("an unreadable instruction register is a DECODE CpuFault naming it, with the cause",
+                ni instanceof CpuFault cfNoIr && cfNoIr.getKind() == CpuFault.Kind.DECODE
+                        && cfNoIr.getDetail().startsWith("Cannot read instruction register GONE")
+                        && ni.getCause() != null && noIr.isHalted());
+        CPU bare = machine(LE, new Flags(), 0x10);
+        bare.cu.register(buf(0x10), List.of(new MicroOp() {
+            public void execute(CPU c) { throw new IllegalStateException(); }
+        }));
+        bare.step();                      // fetch
+        Throwable nb = thrown(bare::step);
+        check("a micro-op exception with no message still gives a detail (its class name)",
+                nb instanceof CpuFault cfBare && cfBare.getKind() == CpuFault.Kind.EXECUTE
+                        && cfBare.getDetail().contains("IllegalStateException") && !nb.getMessage().contains("null"));
 
         // --- External halt() shows HALT at once; a pause (stop) never does ---
         CPU fresh = machine(LE, new Flags());

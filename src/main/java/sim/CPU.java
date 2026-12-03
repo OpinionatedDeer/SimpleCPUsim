@@ -23,7 +23,7 @@ public class CPU {
     private BigInteger iteration;
     // True while run() loops (start() to stop() or halt); step() doesn't need it
     private boolean running;
-    // Set by End or a hardware fault; start() cannot resume a halted CPU
+    // Set by End or a CpuFault; start() cannot resume a halted CPU
     private boolean halted;
 
     private Runnable onStepComplete;
@@ -106,7 +106,7 @@ public class CPU {
         running = false;
     }
 
-    /** Stop permanently (End micro-op or hardware fault). */
+    /** Stop permanently (End micro-op or a CpuFault). */
     public void halt() {
         running = false;
         halted = true;

@@ -121,8 +121,11 @@ significant. Register `init` values and memory addresses are written in storage 
 
 Execution notes:
 
-- `End` and hardware faults (bad register, missing memory, missing instruction register, no microcode
-  for IR, or any exception/error in a micro-op) **halt** the CPU permanently; `start()` will not resume it.
+- `End` and faults **halt** the CPU permanently; `start()` will not resume it. Faults are thrown as
+  `CpuFault`, whose `getKind()` is `DECODE` (missing instruction register, no microcode for IR:
+  `CPU decode fault: ...`) or `EXECUTE` (bad register, missing memory, or any exception in a micro-op:
+  `CPU execution fault: ...`). `getDetail()` is the message without that prefix. A Java `Error` also
+  halts and is rethrown as is.
 - `step()` runs one micro-op and needs no `start()`; only a halt stops it. `run()` steps until halt or
   `stop()` (e.g. called from `onStepComplete`), and can be called again to resume.
 - The instruction register is `IR` unless set with `cpu.setInstructionRegister("NAME")` (kept by `copy()`).

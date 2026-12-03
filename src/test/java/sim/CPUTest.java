@@ -88,8 +88,8 @@ public class CPUTest {
         int[] fcalls = {0};
         f.setOnStepComplete(() -> fcalls[0]++);
         String msg = errorOf(f::run);
-        check("run() rethrows a micro-op fault as 'CPU Hardware Fault ...' naming the register",
-                msg != null && msg.startsWith("CPU Hardware Fault") && msg.contains("NOPE"));
+        check("run() rethrows a micro-op fault as 'CPU execution fault: ...' naming the register",
+                msg != null && msg.startsWith("CPU execution fault: ") && msg.contains("NOPE"));
         check("fault halts: halted, not running, CU state HALT",
                 f.isHalted() && !f.isRunning() && f.cu.getState() == CUState.HALT);
         check("registers as of the fault: first IncReg done, ClearIR not run",
@@ -105,7 +105,7 @@ public class CPUTest {
         CPU off = yamlCpu(LE, 0x80, 0x50);   // INC A with no HALT: runs off the end of memory
         String offMsg = errorOf(off::run);
         check("running off the end of memory faults naming the address",
-                offMsg != null && offMsg.startsWith("CPU Hardware Fault") && offMsg.contains("02H"));
+                offMsg != null && offMsg.startsWith("CPU execution fault: ") && offMsg.contains("02H"));
         check("... halted with A incremented, PC at the missing address, IR empty",
                 off.isHalted() && off.cu.getState() == CUState.HALT && off.reg.read("A").equals(buf(0x02, 0x00))
                 && off.reg.read("PC").equals(buf(0x02)) && off.reg.read("IR").getSize() == 0);

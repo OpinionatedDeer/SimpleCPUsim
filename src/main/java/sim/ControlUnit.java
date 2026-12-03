@@ -67,10 +67,12 @@ public class ControlUnit {
                 if (!(op instanceof FlagOp) || !cpu.hasPrevSnapshot()) cpu.snapshotPrev();
                 op.execute(cpu);
             } catch (Exception e) {
-                throw new RuntimeException("CPU Hardware Fault: " + e.getMessage(), e);
+                // Some exceptions (e.g. NullPointerException) may have no message
+                String detail = e.getMessage() != null ? e.getMessage() : e.toString();
+                throw new CpuFault(CpuFault.Kind.EXECUTE, detail, e);
             }
         } catch (Throwable t) {
-            // A fault (Errors included) is a permanent halt: re-running a
+            // A fault (a CpuFault, or an Error rethrown as is) is a permanent halt: re-running a
             // half-executed instruction would repeat its side effects.
             cpu.halt();
             currentOps = null;
@@ -88,20 +90,20 @@ public class ControlUnit {
         }
     }
 
-    /** Microcode for the IR's current contents; faults if the IR can't be read or has none. */
+    /** Microcode for the IR's current contents; a DECODE fault if the IR can't be read or has none. */
     private List<MicroOp> lookupMicrocode(CPU cpu, String irRegName) {
         Buffer ir;
         try {
             ir = cpu.reg.read(irRegName);
         } catch (RuntimeException e) {
-            throw new RuntimeException("CPU FAULT: Cannot read instruction register " + irRegName
+            throw new CpuFault(CpuFault.Kind.DECODE, "Cannot read instruction register " + irRegName
                     + ": " + e.getMessage(), e);
         }
 
         List<MicroOp> ops = microcodeMap.get(ir);
         if (ops == null) {
             String irStr = ir.getSize() == 0 ? "[] (empty)" : ir.toHexString();
-            throw new RuntimeException("CPU FAULT: No microcode for IR " + irStr);
+            throw new CpuFault(CpuFault.Kind.DECODE, "No microcode for IR " + irStr, null);
         }
         return ops;
     }
