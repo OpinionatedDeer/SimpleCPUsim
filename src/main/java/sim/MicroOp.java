@@ -1,7 +1,12 @@
 package sim;
 
+import java.util.List;
+
 public abstract class MicroOp {
     public abstract void execute(CPU cpu);
+
+    /** Registers this op names directly, so loaders can check they exist. */
+    List<String> registers() { return List.of(); }
 
     /**
      * Add +1 or -1 to buf as an unsigned integer, propagating carry/borrow
@@ -38,6 +43,8 @@ class FetchNext extends MicroOp {
         this.irReg = ir;
     }
 
+    List<String> registers() { return List.of(pcReg, irReg); }
+
     public void execute(CPU cpu) {
         if (cpu == null) throw new IllegalArgumentException("CPU null");
 
@@ -61,6 +68,8 @@ class ClearIR extends MicroOp {
         if (ir == null) throw new IllegalArgumentException("IR null");
         this.ir = ir;
     }
+
+    List<String> registers() { return List.of(ir); }
 
     public void execute(CPU cpu) {
         cpu.reg.clearReg(ir);
@@ -96,6 +105,8 @@ class IncReg extends MicroOp {
         this.reg = reg;
     }
 
+    List<String> registers() { return List.of(reg); }
+
     public void execute(CPU cpu) {
         Buffer b = cpu.reg.read(reg);
         addOne(b, 1, cpu.getEndianness());
@@ -110,6 +121,8 @@ class DecReg extends MicroOp {
         if (reg == null) throw new IllegalArgumentException("Reg null");
         this.reg = reg;
     }
+
+    List<String> registers() { return List.of(reg); }
 
     public void execute(CPU cpu) {
         Buffer b = cpu.reg.read(reg);
@@ -129,6 +142,8 @@ abstract class BitwiseRegOp extends MicroOp {
         this.r1 = r1;
         this.r2 = r2;
     }
+
+    List<String> registers() { return List.of(r1, r2); }
 
     abstract int apply(int a, int b);
 

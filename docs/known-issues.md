@@ -19,7 +19,10 @@ The JavaFX `CpuSimulatorUI` (and `CPUGUITest`) were removed; they are in git his
 
 ## Fixed bugs
 B1-B18 from the 2026-10-09 audit are fixed; their tests are now plain `check`s. No confirmed bugs are open.
-New confirmed bugs get the next id (B19, ...) and a `knownBug("[B19] ...")` test until fixed.
+Fixed in the 2026-12-04 review:
+- B19: micro-op register names were not checked at load (`MicroCodeLoader.load(path, cu, flags, registers)`).
+
+New confirmed bugs get the next id (B20, ...) and a `knownBug("[B20] ...")` test until fixed.
 
 ## Open questions (design, not bugs)
 - Should a failed load leave the passed-in `Registers`/`ControlUnit`/`Flags` partly filled? (Today: yes.)

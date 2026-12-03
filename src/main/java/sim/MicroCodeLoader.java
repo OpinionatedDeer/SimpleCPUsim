@@ -13,6 +13,14 @@ public class MicroCodeLoader {
 
     /** If flags is non-null, every Flag micro-op must name a defined flag. */
     public static void load(String filePath, ControlUnit cu, Flags flags) {
+        load(filePath, cu, flags, null);
+    }
+
+    /**
+     * If flags is non-null, every Flag micro-op must name a defined flag.
+     * If registers is non-null, every register a micro-op names must exist.
+     */
+    public static void load(String filePath, ControlUnit cu, Flags flags, Registers registers) {
         if (filePath == null || cu == null) {
             throw new IllegalArgumentException("File path and ControlUnit cannot be null");
         }
@@ -58,7 +66,7 @@ public class MicroCodeLoader {
                     }
                     Map<?, ?> opMap = (Map<?, ?>) obj;
 
-                    microOps.add(parseOp(opMap, flags, opCtx));
+                    microOps.add(parseOp(opMap, flags, registers, opCtx));
                 }
 
                 cu.register(instruction, microOps);
@@ -69,10 +77,22 @@ public class MicroCodeLoader {
         }
     }
 
-    private static MicroOp parseOp(Map<?, ?> opMap, Flags flags, String ctx) {
+    private static MicroOp parseOp(Map<?, ?> opMap, Flags flags, Registers registers, String ctx) {
         String type = YamlUtil.requireString(opMap, "type", ctx);
         ctx = ctx + " (" + type + ")";
 
+        MicroOp op = buildOp(type, opMap, flags, ctx);
+        if (registers != null) {
+            for (String name : op.registers()) {
+                if (!registers.getRegisterNames().contains(name)) {
+                    throw new RuntimeException(ctx + ": register not found: " + name);
+                }
+            }
+        }
+        return op;
+    }
+
+    private static MicroOp buildOp(String type, Map<?, ?> opMap, Flags flags, String ctx) {
         switch (type) {
             case "FetchNext":
                 return create(ctx, FetchNext::new,

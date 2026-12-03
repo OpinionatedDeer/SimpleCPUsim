@@ -131,6 +131,7 @@ public class LoaderTest {
         registerErrors();
         microcodeShape();
         microcodeDispatch();
+        microcodeRegisters();
         flagLoader();
         integerFormats();
         duplicatesAndMerges();
@@ -353,6 +354,47 @@ public class LoaderTest {
         sign.define(new FlagDefinition("SIGN", "1", "F", 0));
         check("defined Flag name accepted when Flags is passed",
                 errorOf(() -> MicroCodeLoader.load(flagMc, new ControlUnit(), sign)) == null);
+    }
+
+    private static void microcodeRegisters() {
+        // --- Register names in microcode (checked when Registers is passed) ---
+        Registers r = new Registers();
+        r.addReg("PC", 1);
+        r.addReg("IR", 0);
+        r.addReg("A", 1);
+        r.addReg("B", 1);
+
+        String good = yaml("mc_regs_ok.yaml", "microcode:\n  []:\n    - {type: FetchNext, pc: PC, ir: IR}\n"
+                + "  0x01:\n    - {type: IncReg, reg: A}\n    - {type: DecReg, reg: B}\n    - {type: AndReg, r1: A, r2: B}\n"
+                + "    - {type: OrReg, r1: B, r2: A}\n    - {type: XorReg, r1: A, r2: A}\n    - {type: ClearIR, ir: IR}\n"
+                + "    - {type: End}\n");
+        check("microcode naming only existing registers loads when Registers is passed",
+                errorOf(() -> MicroCodeLoader.load(good, new ControlUnit(), null, r)) == null);
+
+        String typo = yaml("mc_regs_typo.yaml", "microcode:\n  0x07:\n    - {type: IncReg, reg: TYPO}\n");
+        check("unknown register accepted when no Registers is passed",
+                errorOf(() -> MicroCodeLoader.load(typo, new ControlUnit())) == null
+                        && errorOf(() -> MicroCodeLoader.load(typo, new ControlUnit(), new Flags())) == null);
+
+        // Each case puts Nope in one field of an op placed after End, so it is micro-op #2
+        String[][] opFields = {{"FetchNext", "pc", "ir"}, {"ClearIR", "ir"}, {"IncReg", "reg"}, {"DecReg", "reg"},
+                {"AndReg", "r1", "r2"}, {"OrReg", "r1", "r2"}, {"XorReg", "r1", "r2"}};
+        for (String[] op : opFields) {
+            String[] valid = op[0].equals("FetchNext") ? new String[]{"PC", "IR"} : new String[]{"A", "B"};
+            boolean named = true;
+            for (int bad = 1; bad < op.length; bad++) {
+                StringBuilder y = new StringBuilder("microcode:\n  0x07:\n    - type: End\n    - type: " + op[0] + "\n");
+                for (int f = 1; f < op.length; f++) {
+                    y.append("      ").append(op[f]).append(": ").append(f == bad ? "Nope" : valid[f - 1]).append('\n');
+                }
+                String path = yaml("mc_regs_bad.yaml", y.toString());
+                String m = errorOf(() -> MicroCodeLoader.load(path, new ControlUnit(), null, r));
+                named &= has(m, "Microcode load failed", "instruction 07H", "micro-op #2", "(" + op[0] + ")",
+                        "register not found: Nope");
+            }
+            check(op[0] + ": unknown register in each field rejected at load, naming instruction, "
+                    + "micro-op #2, type and register", named);
+        }
     }
 
     private static void flagLoader() {

@@ -53,7 +53,7 @@ public class E2ETest {
         Flags flags = new Flags();
         FlagLoader.load(DIR + "flags.yaml", flags, regs);
         ControlUnit cu = new ControlUnit();
-        MicroCodeLoader.load(DIR + "microcode_cell" + cellWidth + ".yaml", cu, flags);
+        MicroCodeLoader.load(DIR + "microcode_cell" + cellWidth + ".yaml", cu, flags, regs);
         return new CPU(new Memory(), regs, cu, flags, e);
     }
 
@@ -512,7 +512,7 @@ public class E2ETest {
         Flags flags = new Flags();
         FlagLoader.load(DIR + "flags.yaml", flags, regs);
         ControlUnit cu = new ControlUnit();
-        MicroCodeLoader.load(DIR + "microcode_ins.yaml", cu, flags);
+        MicroCodeLoader.load(DIR + "microcode_ins.yaml", cu, flags, regs);
         CPU cpu = new CPU(new Memory(), regs, cu, flags, e);
         CPU fixture = load(e, 1);
         for (String r : List.of("PC", "A", "B", "F")) cpu.reg.write(r, fixture.reg.read(r));

@@ -97,8 +97,9 @@ advance it, so a flag placed after `IncReg` can compare against the value before
 (The very first micro-op a CPU runs always takes a snapshot, even a `Flag`, so `prev` is never the live state.)
 
 Registers must be loaded before flags (`FlagLoader.load(path, flags, registers)`), which validates
-every register and bit index. Pass the same `Flags` to `MicroCodeLoader.load(path, cu, flags)` to catch
-undefined flag names at load time.
+every register and bit index. Pass the same `Flags` and `Registers`
+to `MicroCodeLoader.load(path, cu, flags, registers)` to catch undefined flag names and unknown register
+names at load time (either may be `null` to skip that check).
 
 Endianness applies consistently: `IncReg`, `DecReg`, the PC increment in `FetchNext`, and flag bit
 numbering all treat the last byte (`BIG`) or first byte (`LITTLE`) as least
