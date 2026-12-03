@@ -5,6 +5,8 @@ import java.util.Map;
 
 public class RegisterLoader {
 
+    private static final List<String> KEYS = List.of("name", "size", "init");
+
     /** Load registers from YAML into a new Registers; on any error nothing is returned. */
     public static Registers load(String filePath) {
         if (filePath == null) {
@@ -33,6 +35,10 @@ public class RegisterLoader {
                 }
                 Map<?, ?> reg = (Map<?, ?>) obj;
 
+                // Keys first, so a typo such as 'nmae' is reported as one, not as a missing 'name'
+                Object nameObj = reg.get("name");
+                YamlUtil.rejectUnknownKeys(reg, KEYS,
+                        nameObj instanceof String s && !s.isEmpty() ? "register " + s : ctx);
                 String name = YamlUtil.requireString(reg, "name", ctx);
                 ctx = "register " + name;
                 int size = YamlUtil.requireInt(reg, "size", ctx);

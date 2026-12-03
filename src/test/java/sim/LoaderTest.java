@@ -136,6 +136,7 @@ public class LoaderTest {
         microcodeShape();
         microcodeDispatch();
         microcodeRegisters();
+        unknownKeys();
         flagLoader();
         integerFormats();
         duplicatesAndMerges();
@@ -398,6 +399,45 @@ public class LoaderTest {
             check(op[0] + ": unknown register in each field rejected at load, naming instruction, "
                     + "micro-op #2, type and register", named);
         }
+    }
+
+    private static void unknownKeys() {
+        // --- Unknown keys inside entries are rejected; close ones are reported as typos ---
+        check("register typo 'inti' names the register and suggests 'init'",
+                has(regError("registers:\n  - name: A\n    size: 1\n    inti: [0x05]\n"),
+                        "Register load failed", "register A: unknown key 'inti' (did you mean 'init'?)"));
+        check("register typo 'nmae' is reported as a typo, not as a missing 'name'",
+                has(regError("registers:\n  - nmae: A\n    size: 1\n"), "register #1: unknown key 'nmae' (did you mean 'name'?)"));
+        check("unrelated register key lists the allowed keys",
+                has(regError("registers:\n  - {name: A, size: 1, colour: red}\n"),
+                        "register A: unknown key 'colour' (allowed: name, size, init)"));
+        check("non-string key is unknown too",
+                has(regError("registers:\n  - {name: A, size: 1, 1: x}\n"), "register A: unknown key '1'"));
+        check("case typo 'Size' suggests 'size'",
+                has(regError("registers:\n  - {name: A, Size: 1}\n"), "unknown key 'Size' (did you mean 'size'?)"));
+
+        check("flag typo 'tareget' names the flag and suggests 'target'",
+                has(flagError("flags:\n  - {name: CARRY, expr: \"1\", tareget: {reg: F, bit: 0}}\n"),
+                        "Flag load failed", "flag CARRY (#1): unknown key 'tareget' (did you mean 'target'?)"));
+        check("flag target typo 'regg' suggests 'reg'",
+                has(flagError("flags:\n  - {name: CARRY, expr: \"1\", target: {regg: F, bit: 0}}\n"),
+                        "flag CARRY (#1) target: unknown key 'regg' (did you mean 'reg'?)"));
+
+        check("micro-op field typo 'regg' names instruction, op and type, suggests 'reg'",
+                has(mcError("microcode:\n  0x07:\n    - {type: IncReg, regg: A}\n"),
+                        "Microcode load failed", "instruction 07H, micro-op #1 (IncReg): unknown key 'regg' (did you mean 'reg'?)"));
+        check("a field of another op type is unknown: End takes only 'type'",
+                has(mcError("microcode:\n  0x07:\n    - {type: End, reg: A}\n"), "(End): unknown key 'reg' (allowed: type)"));
+        check("FetchNext lists its own fields: type, pc, ir",
+                has(mcError("microcode:\n  0x07:\n    - {type: FetchNext, pc: PC, ir: IR, extra: 1}\n"),
+                        "(FetchNext): unknown key 'extra' (allowed: type, pc, ir)"));
+        check("misspelt 'tpye' is reported as a typo of 'type', not as a missing 'type'",
+                has(mcError("microcode:\n  0x07:\n    - {tpye: IncReg, reg: A}\n"),
+                        "micro-op #1: unknown key 'tpye' (did you mean 'type'?)"));
+        check("an unknown type is still reported as an unknown type, not as unknown keys",
+                has(mcError("microcode:\n  0x07:\n    - {type: Bogus, foo: 1}\n"), "(Bogus): unknown micro-op type"));
+        check("YAML merge keys (<<) are not unknown keys",
+                regsOrNull("merge_ok.yaml", "b: &b {size: 1}\nregisters:\n  - {<<: *b, name: A}\n") != null);
     }
 
     private static void flagLoader() {

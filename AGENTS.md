@@ -24,9 +24,12 @@ Single package `sim` under `src/main/java/sim/`.
 
 ## Code conventions
 - Micro-ops: package-private classes in `MicroOp.java`; register new types in the `switch` in
-  `MicroCodeLoader.parseOp` and document them in the README micro-op table.
-- YAML parsing: use `YamlUtil` (`parseByte`, `requireString`, `requireInt`) and include context
-  (which register / instruction / micro-op) in error messages. Open files with try-with-resources.
+  `MicroCodeLoader.buildOp` *and* their fields in `MicroCodeLoader.FIELDS` (a type missing from `FIELDS`
+  is rejected as unknown), override `registers()` if the op names registers, and document them in the
+  README micro-op table.
+- YAML parsing: use `YamlUtil` (`parseByte`, `requireString`, `requireInt`, `rejectUnknownKeys`) and include
+  context (which register / instruction / micro-op) in error messages. Every YAML entry rejects unknown
+  keys. Open files with try-with-resources.
 - `Registers.read` returns a copy; modify the copy and `write` it back.
 - Throw `RuntimeException` with a descriptive message; loaders wrap errors as "X load failed: ...".
 - Loaders return a new object (`RegisterLoader.load(path)`, `FlagLoader.load(path, regs)`,

@@ -146,5 +146,6 @@ Execution notes:
 - YAML numbers are decimal (leading zeros stay decimal: `010` is ten) or `0x` hex. YAML 1.1 forms such as
   `0b101`, `1_000` and `1:30` are rejected. Byte values must be 0..255; register sizes 0..1048576.
 - Duplicate YAML keys are load errors, including two opcode keys for the same bytes (`1` and `[0x01]`).
+- Unknown keys inside an entry are load errors, with a hint for typos: `unknown key 'inti' (did you mean 'init'?)`.
 
 

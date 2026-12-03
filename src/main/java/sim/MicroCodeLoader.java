@@ -7,6 +7,18 @@ import java.util.function.Supplier;
 
 public class MicroCodeLoader {
 
+    // The fields each micro-op type takes, besides 'type'
+    private static final Map<String, List<String>> FIELDS = Map.of(
+            "FetchNext", List.of("pc", "ir"),
+            "ClearIR", List.of("ir"),
+            "IncReg", List.of("reg"),
+            "DecReg", List.of("reg"),
+            "AndReg", List.of("r1", "r2"),
+            "OrReg", List.of("r1", "r2"),
+            "XorReg", List.of("r1", "r2"),
+            "Flag", List.of("name"),
+            "End", List.of());
+
     /** Load microcode into a new ControlUnit without checking flag or register names. */
     public static ControlUnit load(String filePath) {
         return load(filePath, null, null);
@@ -77,8 +89,25 @@ public class MicroCodeLoader {
     }
 
     private static MicroOp parseOp(Map<?, ?> opMap, Flags flags, Registers registers, String ctx) {
+        if (!opMap.containsKey("type")) {
+            // A misspelt 'type' (e.g. 'tpye') would otherwise only show up as "missing 'type'"
+            for (Object k : opMap.keySet()) {
+                if ("type".equals(YamlUtil.closest(String.valueOf(k), List.of("type")))) {
+                    throw new RuntimeException(ctx + ": unknown key '" + k + "' (did you mean 'type'?)");
+                }
+            }
+        }
         String type = YamlUtil.requireString(opMap, "type", ctx);
         ctx = ctx + " (" + type + ")";
+
+        // Every type needs a FIELDS entry: a type missing from it is unknown, so its keys can't go unchecked
+        List<String> fields = FIELDS.get(type);
+        if (fields == null) {
+            throw new RuntimeException(ctx + ": unknown micro-op type");
+        }
+        List<String> allowed = new ArrayList<>(List.of("type"));
+        allowed.addAll(fields);
+        YamlUtil.rejectUnknownKeys(opMap, allowed, ctx);
 
         MicroOp op = buildOp(type, opMap, flags, ctx);
         if (registers != null) {

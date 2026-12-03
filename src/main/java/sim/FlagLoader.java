@@ -5,6 +5,9 @@ import java.util.Map;
 
 public class FlagLoader {
 
+    private static final List<String> KEYS = List.of("name", "expr", "target");
+    private static final List<String> TARGET_KEYS = List.of("reg", "bit");
+
     /**
      * Load flag definitions from YAML into a new Flags; on any error nothing is returned.
      * Registers must already be loaded so every referenced register and bit can be validated up front.
@@ -32,6 +35,9 @@ public class FlagLoader {
                 }
                 Map<?, ?> flag = (Map<?, ?>) obj;
 
+                Object nameObj = flag.get("name");
+                YamlUtil.rejectUnknownKeys(flag, KEYS,
+                        nameObj instanceof String s && !s.isEmpty() ? "flag " + s + " (#" + (i + 1) + ")" : ctx);
                 String name = YamlUtil.requireString(flag, "name", ctx);
                 ctx = "flag " + name + " (#" + (i + 1) + ")";
 
@@ -50,6 +56,7 @@ public class FlagLoader {
                     throw new RuntimeException(ctx + ": 'target' must be a map {reg, bit}");
                 }
                 Map<?, ?> target = (Map<?, ?>) targetObj;
+                YamlUtil.rejectUnknownKeys(target, TARGET_KEYS, ctx + " target");
 
                 String reg = YamlUtil.requireString(target, "reg", ctx + " target");
                 int bit = YamlUtil.requireInt(target, "bit", ctx + " target");

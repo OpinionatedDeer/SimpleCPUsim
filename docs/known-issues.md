@@ -37,7 +37,6 @@ Fixed in the 2026-12-04 review:
 New confirmed bugs get the next id (B25, ...) and a `knownBug("[B25] ...")` test until fixed.
 
 ## Open questions (design, not bugs)
-- Should unknown YAML keys (e.g. a typo `inti:`) be rejected? (Today: ignored.)
 - Should a step that faults count in `getIteration()` / fire `onStepComplete`? (Today: no.)
 - Should flag expressions be able to read IR bits? (Today: IR is declared size 0, so validation rejects them.)
 - Flag bit reads copy the whole register per reference: slow only for very long expressions over large registers.

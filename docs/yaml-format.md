@@ -5,6 +5,9 @@
 Numbers: plain decimal (leading zeros stay decimal, `010` is ten) or `0x` hex; YAML 1.1 octal, `0b101`,
 `1_000` and `1:30` are not numbers and get rejected. Byte values: 0..255 (a quoted `"0x1F"` also works for bytes;
 a quoted size or bit does not). Duplicate keys anywhere, including a repeated section, are a load error.
+Unknown keys inside an entry (register, flag, flag target, micro-op) are a load error too, with a hint for
+likely typos (`unknown key 'inti' (did you mean 'init'?)`); other top-level sections are ignored, so one
+file may hold `registers:`, `flags:` and `microcode:`.
 Errors read `Register load failed: register A: ...`, `Flag load failed: flag Z (#2): ...`,
 `Microcode load failed: instruction 8050H, micro-op #1 (IncReg): ...`.
 

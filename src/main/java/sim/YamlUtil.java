@@ -109,6 +109,49 @@ final class YamlUtil {
         return (String) v;
     }
 
+    /**
+     * Reject any key not in allowed (a typo such as 'inti' would otherwise be silently ignored).
+     * A key within two edits of an allowed one is reported as a likely typo of it.
+     */
+    static void rejectUnknownKeys(Map<?, ?> map, List<String> allowed, String context) {
+        for (Object k : map.keySet()) {
+            if (k instanceof String s && allowed.contains(s)) continue;
+            String key = String.valueOf(k);
+            String close = closest(key, allowed);
+            throw new RuntimeException(context + ": unknown key '" + key + "'" + (close != null
+                    ? " (did you mean '" + close + "'?)"
+                    : " (allowed: " + String.join(", ", allowed) + ")"));
+        }
+    }
+
+    /** The allowed key closest to key, if within two edits (and not a total rewrite of a short key). */
+    static String closest(String key, List<String> allowed) {
+        String best = null;
+        int bestDist = Integer.MAX_VALUE;
+        for (String a : allowed) {
+            int d = editDistance(key.toLowerCase(), a);
+            if (d < bestDist) {
+                best = a;
+                bestDist = d;
+            }
+        }
+        return bestDist <= 2 && bestDist < key.length() ? best : null;
+    }
+
+    private static int editDistance(String a, String b) {
+        int[] prev = new int[b.length() + 1], cur = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) prev[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            cur[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int sub = prev[j - 1] + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1);
+                cur[j] = Math.min(sub, Math.min(prev[j], cur[j - 1]) + 1);
+            }
+            int[] t = prev; prev = cur; cur = t;
+        }
+        return prev[b.length()];
+    }
+
     static int requireInt(Map<?, ?> map, String key, String context) {
         Object v = map.get(key);
         if (v == null) {
