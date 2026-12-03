@@ -63,3 +63,14 @@ tasks.register('parity') {
         logger.lifecycle("Parity OK: ${a.size()} identical trace lines (${dir})")
     }
 }
+
+// The deployable static site: page + TeaVM module + examples, in build/site
+tasks.register('site', Sync) {
+    description = 'Assemble the static web UI in build/site'
+    group = 'build'
+    dependsOn 'generateJavaScript'
+    from('site')
+    from(layout.buildDirectory.file('generated/teavm/js/sim.js'))
+    from(rootProject.file('examples')) { into 'examples' }
+    into layout.buildDirectory.dir('site')
+}
