@@ -294,7 +294,8 @@ select {
 @media (max-width: 1300px) and (min-width: 1001px), (max-width: 700px) {
   .split { grid-template-columns: 1fr; }
 }
-.scroll { max-height: 360px; overflow: auto; border-top: 1px solid var(--rule); }
+/* position: relative so rows' offsetTop is measured from here (see keepVisible) */
+.scroll { position: relative; max-height: 360px; overflow: auto; border-top: 1px solid var(--rule); }
 
 /* The front panel */
 .bank {

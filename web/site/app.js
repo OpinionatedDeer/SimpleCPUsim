@@ -18,6 +18,7 @@ const els = {
 
 let loadedText = null;     // editor text of the machine currently loaded
 let lastState = null;      // state shown before the latest change, for change highlights
+let shownState = null;     // state currently on screen
 let errorLine = null;      // 1-based line of the current load error, if known
 const exampleTexts = new Map();
 
@@ -225,8 +226,9 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 
+/** Keep what is on screen as the "before" for the next render's change highlights. */
 function remember() {
-  lastState = readState();
+  lastState = shownState;
 }
 
 function doStep(fn) {
@@ -276,6 +278,7 @@ els.speed.addEventListener('input', updateSpeedLabel);
 
 function render() {
   const st = readState();
+  shownState = st;
   const loaded = st.loaded;
   els.step.disabled = els.stepList.disabled = els.run.disabled = !loaded || st.halted;
   els.undo.disabled = !loaded || st.undo === 0;
