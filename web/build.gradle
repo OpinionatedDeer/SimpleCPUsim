@@ -23,6 +23,8 @@ teavm {
         mainClass = 'sim.WebMain'
         moduleType = org.teavm.gradle.api.JSModuleType.ES2015
         targetFileName = 'sim.js'
+        // Defaults (obfuscated, BALANCED) give the smallest output: ~660 KB, ~210 KB gzipped.
+        // AGGRESSIVE inlines more and came out ~45% larger.
     }
 }
 
