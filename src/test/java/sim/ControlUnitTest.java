@@ -614,9 +614,11 @@ public class ControlUnitTest {
             ControlUnit cu = ic.cu;
             check("between lists: no current instruction, no ops, next index 0",
                     cu.getCurrentInstruction() == null && cu.getCurrentOps() == null && cu.getNextOpIndex() == 0);
+            check("no last op before the first step", cu.getLastOp() == null);
             ic.step();   // [] -> FetchNext, list done
-            check("after a one-op list completes: back between lists",
-                    cu.getCurrentInstruction() == null && cu.getCurrentOps() == null);
+            check("after a one-op list completes: back between lists, last op still FetchNext",
+                    cu.getCurrentInstruction() == null && cu.getCurrentOps() == null && cu.getCurrentOp() == null
+                            && cu.getLastOp() instanceof FetchNext);
             ic.step();   // 01 -> IncReg
             check("mid-list: current instruction 01, 3 ops, next index 1, current op IncReg",
                     buf(0x01).equals(cu.getCurrentInstruction()) && cu.getCurrentOps().size() == 3
@@ -626,8 +628,9 @@ public class ControlUnitTest {
             check("getCurrentInstruction returns a copy", buf(0x01).equals(cu.getCurrentInstruction()));
             check("getCurrentOps is read-only", throwsOn(() -> cu.getCurrentOps().clear()));
             ControlUnit cc = cu.copy();
-            check("copy keeps the current instruction and next index",
-                    buf(0x01).equals(cc.getCurrentInstruction()) && cc.getNextOpIndex() == 1);
+            check("copy keeps the current instruction, next index and last op",
+                    buf(0x01).equals(cc.getCurrentInstruction()) && cc.getNextOpIndex() == 1
+                            && cc.getLastOp() instanceof IncReg);
 
             Map<Buffer, List<MicroOp>> mc = cu.getMicrocode();
             check("getMicrocode lists instructions in registration order",

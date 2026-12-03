@@ -1,0 +1,196 @@
+package sim;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The web UI's simulator session: one loaded machine, stepping, undo and reset, with every
+ * answer as JSON text so the JS side needs no Java objects. Plain Java (tested on the JVM);
+ * WebMain in the web project exports it to JavaScript.
+ *
+ * Single-threaded like the CPU: the page calls step() from a button or timer, never CPU.run().
+ */
+public class WebSession {
+
+    /** Undo snapshots kept; older ones are dropped. */
+    static final int HISTORY_LIMIT = 10_000;
+
+    // SnakeYAML marks read "line N, column M"; the last one is where the problem is
+    private static final Pattern LINE = Pattern.compile("line (\\d+), column \\d+");
+
+    /** A CPU and the fault that halted it (null if none). */
+    private record Snapshot(CPU cpu, String faultKind, String faultMessage) {}
+
+    private CPU cpu;
+    private CPU initial;          // as loaded, for reset()
+    private String name, description;
+    private String faultKind, faultMessage;
+    private final Deque<Snapshot> history = new ArrayDeque<>();
+
+    /**
+     * Load a machine document. On success it replaces the current machine and clears history:
+     * {"ok":true}. On failure the current machine stays: {"ok":false,"error":"...","line":N|null}.
+     */
+    public String load(String yamlText) {
+        CPU loaded;
+        try {
+            loaded = MachineLoader.loadText(yamlText);
+        } catch (RuntimeException e) {
+            String msg = e.getMessage() != null ? e.getMessage() : e.toString();
+            Json j = new Json().beginObject().key("ok").bool(false).key("error").str(msg).key("line");
+            Integer line = errorLine(msg);
+            if (line != null) j.num(line); else j.nul();
+            return j.endObject().toString();
+        }
+        Map<?, ?> top = (Map<?, ?>) YamlUtil.parseText(yamlText);
+        name = top.get("name") instanceof String s ? s : null;
+        description = top.get("description") instanceof String s ? s : null;
+        initial = loaded;
+        cpu = loaded.copy();
+        faultKind = faultMessage = null;
+        history.clear();
+        return new Json().beginObject().key("ok").bool(true).endObject().toString();
+    }
+
+    /** 1-based YAML line of a syntax error, or null if the message has none. */
+    static Integer errorLine(String message) {
+        Matcher m = LINE.matcher(message);
+        Integer line = null;
+        while (m.find()) line = Integer.parseInt(m.group(1));
+        return line;
+    }
+
+    public boolean isLoaded() {
+        return cpu != null;
+    }
+
+    /** Run up to maxOps micro-ops, stopping early at a halt or fault. Returns how many ran. */
+    public int step(int maxOps) {
+        int ran = 0;
+        while (ran < maxOps && cpu != null && !cpu.isHalted()) {
+            stepOne();
+            ran++;
+        }
+        return ran;
+    }
+
+    /** Run micro-ops until the current micro-op list finishes (or a halt/fault). Returns how many ran. */
+    public int stepList() {
+        int ran = 0;
+        while (cpu != null && !cpu.isHalted()) {
+            stepOne();
+            ran++;
+            // Lists are finite, so this ends; the cap only guards against a bug
+            if (cpu.cu.getCurrentOps() == null || ran >= HISTORY_LIMIT) break;
+        }
+        return ran;
+    }
+
+    private void stepOne() {
+        history.push(new Snapshot(cpu.copy(), faultKind, faultMessage));
+        if (history.size() > HISTORY_LIMIT) history.removeLast();
+        try {
+            cpu.step();
+        } catch (CpuFault f) {
+            faultKind = f.getKind().name();
+            faultMessage = f.getMessage();
+        } catch (Throwable t) {
+            // An Error (e.g. out of memory) is rethrown by the CU after halting; report it, don't crash the page
+            faultKind = "ERROR";
+            faultMessage = t.toString();
+        }
+    }
+
+    /** Go back one micro-op; false if there is nothing to undo. */
+    public boolean undo() {
+        Snapshot s = history.poll();
+        if (s == null) return false;
+        cpu = s.cpu();
+        faultKind = s.faultKind();
+        faultMessage = s.faultMessage();
+        return true;
+    }
+
+    /** Back to the machine as loaded, clearing history. */
+    public void reset() {
+        if (initial == null) return;
+        cpu = initial.copy();
+        faultKind = faultMessage = null;
+        history.clear();
+    }
+
+    /** Everything the page shows, as JSON (see web/site/app.js for the consumer). */
+    public String state() {
+        Json j = new Json().beginObject();
+        j.key("loaded").bool(cpu != null);
+        if (cpu == null) return j.endObject().toString();
+
+        j.key("name").str(name).key("description").str(description);
+        j.key("endianness").str(cpu.getEndianness().name());
+        j.key("ir").str(cpu.getInstructionRegister());
+        j.key("halted").bool(cpu.isHalted());
+        j.key("cuState").str(cpu.cu.getState().name());
+        j.key("steps").str(cpu.getIteration().toString());
+        j.key("undo").num(history.size());
+
+        j.key("fault");
+        if (faultKind == null) {
+            j.nul();
+        } else {
+            j.beginObject().key("kind").str(faultKind).key("message").str(faultMessage).endObject();
+        }
+
+        MicroOp last = cpu.cu.getLastOp();
+        j.key("lastOp").str(last != null ? last.toString() : null);
+
+        j.key("current");
+        List<MicroOp> ops = cpu.cu.getCurrentOps();
+        if (ops == null) {
+            j.nul();
+        } else {
+            j.beginObject().key("instruction").bytes(cpu.cu.getCurrentInstruction())
+                    .key("next").num(cpu.cu.getNextOpIndex()).key("ops").beginArray();
+            for (MicroOp op : ops) j.str(op.toString());
+            j.endArray().endObject();
+        }
+
+        j.key("registers").beginArray();
+        Registers prev = cpu.getPrevRegisters();
+        for (String r : cpu.reg.getRegisterNames()) {
+            j.beginObject().key("name").str(r).key("declared").num(cpu.reg.getDeclaredSize(r))
+                    .key("bytes").bytes(cpu.reg.read(r)).key("prev").bytes(prev.read(r)).endObject();
+        }
+        j.endArray();
+
+        j.key("flags").beginArray();
+        for (String f : cpu.flags.getFlagNames()) {
+            FlagDefinition d = cpu.flags.get(f);
+            Buffer target = cpu.reg.read(d.getTargetReg());
+            boolean value = d.getTargetBit() < target.getSize() * 8L
+                    && target.getBit(d.getTargetBit(), cpu.getEndianness());
+            j.beginObject().key("name").str(f).key("expr").str(d.getSource()).key("reg").str(d.getTargetReg())
+                    .key("bit").num(d.getTargetBit()).key("value").bool(value).endObject();
+        }
+        j.endArray();
+
+        j.key("memory").beginArray();
+        for (Map.Entry<Buffer, Buffer> e : cpu.memory.getMemoryMap().entrySet()) {
+            j.beginArray().bytes(e.getKey()).bytes(e.getValue()).endArray();
+        }
+        j.endArray();
+
+        j.key("microcode").beginArray();
+        for (Map.Entry<Buffer, List<MicroOp>> e : cpu.cu.getMicrocode().entrySet()) {
+            j.beginObject().key("key").bytes(e.getKey()).key("ops").beginArray();
+            for (MicroOp op : e.getValue()) j.str(op.toString());
+            j.endArray().endObject();
+        }
+        j.endArray();
+
+        return j.endObject().toString();
+    }
+}

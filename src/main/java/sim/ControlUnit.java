@@ -19,6 +19,8 @@ public class ControlUnit {
     private Buffer currentInstruction = null;
     private List<MicroOp> currentOps = null;
     private int opIndex = 0;
+    // The micro-op the last step ran (kept after its list ends; null before the first step)
+    private MicroOp lastOp = null;
     private boolean instructionDone = false;
 
     public CUState getState() { return state; }
@@ -65,6 +67,7 @@ public class ControlUnit {
             try {
                 MicroOp op = currentOps.get(opIndex++);
                 state = (op instanceof FetchNext) ? CUState.FETCH : CUState.EXECUTE;
+                lastOp = op;
 
                 // Flag ops don't advance history, so they can compare against
                 // the state before the op that changed the registers. The first
@@ -128,6 +131,7 @@ public class ControlUnit {
         clone.currentOps = this.currentOps;
         clone.opIndex = this.opIndex;
         clone.instructionDone = this.instructionDone;
+        clone.lastOp = this.lastOp;
         return clone;
     }
 
@@ -137,6 +141,11 @@ public class ControlUnit {
             return currentOps.get(opIndex - 1);
         }
         return null;
+    }
+
+    /** The micro-op the most recent step ran (or tried to run, if it faulted); null before any. */
+    public MicroOp getLastOp() {
+        return lastOp;
     }
 
     /** IR contents that selected the list in progress (a copy), or null between lists. */

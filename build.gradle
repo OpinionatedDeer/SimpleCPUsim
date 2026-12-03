@@ -119,3 +119,8 @@ task(runExampleTest, dependsOn: 'testClasses', type: JavaExec) {
     mainClass = 'sim.ExampleTest'
     classpath = sourceSets.test.runtimeClasspath
 }
+
+task(runWebSessionTest, dependsOn: 'testClasses', type: JavaExec) {
+    mainClass = 'sim.WebSessionTest'
+    classpath = sourceSets.test.runtimeClasspath
+}

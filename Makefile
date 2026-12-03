@@ -1,7 +1,7 @@
 .PHONY: all test clean test-all \
         runBufferTest runMemoryTest runRegistersTest runYamlTest \
         runMicroOpTest runControlUnitTest runCPUTest runFlagTest runLoaderTest \
-        runYamlUtilTest runE2ETest runMachineLoaderTest runExampleTest
+        runYamlUtilTest runE2ETest runMachineLoaderTest runExampleTest runWebSessionTest
 
 GRADLE := ./gradlew
 
@@ -55,3 +55,6 @@ runMachineLoaderTest:
 
 runExampleTest:
 	$(GRADLE) runExampleTest
+
+runWebSessionTest:
+	$(GRADLE) runWebSessionTest
