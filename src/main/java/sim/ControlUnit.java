@@ -12,8 +12,11 @@ public class ControlUnit {
 
     private CUState state = CUState.FETCH;
 
-    private Map<Buffer, List<MicroOp>> microcodeMap = new HashMap<>();
+    // In registration (YAML declaration) order, for display
+    private Map<Buffer, List<MicroOp>> microcodeMap = new LinkedHashMap<>();
 
+    // IR contents that selected currentOps (null between lists)
+    private Buffer currentInstruction = null;
     private List<MicroOp> currentOps = null;
     private int opIndex = 0;
     private boolean instructionDone = false;
@@ -23,6 +26,7 @@ public class ControlUnit {
     public boolean isInstructionDone() { return instructionDone; }
 
     public void resetInstruction() {
+        currentInstruction = null;
         currentOps = null;
         opIndex = 0;
         instructionDone = false;
@@ -36,7 +40,7 @@ public class ControlUnit {
             throw new IllegalArgumentException("MicroOps cannot be null or empty");
         }
 
-        microcodeMap.put(new Buffer(instruction), ops);
+        microcodeMap.put(new Buffer(instruction), List.copyOf(ops));
     }
 
     /** Execute ONE micro-op */
@@ -53,6 +57,7 @@ public class ControlUnit {
         try {
             if (currentOps == null) {
                 currentOps = lookupMicrocode(cpu, irRegName);
+                currentInstruction = cpu.reg.read(irRegName);
                 opIndex = 0;
                 instructionDone = false;
             }
@@ -75,12 +80,14 @@ public class ControlUnit {
             // A fault (a CpuFault, or an Error rethrown as is) is a permanent halt: re-running a
             // half-executed instruction would repeat its side effects.
             cpu.halt();
+            currentInstruction = null;
             currentOps = null;
             state = CUState.HALT;
             throw t;
         }
 
         if (opIndex >= currentOps.size()) {
+            currentInstruction = null;
             currentOps = null;
             instructionDone = true;
         }
@@ -117,16 +124,42 @@ public class ControlUnit {
         ControlUnit clone = new ControlUnit();
         clone.state = this.state;
         clone.microcodeMap = this.microcodeMap;
+        clone.currentInstruction = this.currentInstruction;
         clone.currentOps = this.currentOps;
         clone.opIndex = this.opIndex;
         clone.instructionDone = this.instructionDone;
         return clone;
     }
 
+    /** The micro-op that ran last within the current list, or null between lists. */
     public MicroOp getCurrentOp() {
-    	if (currentOps != null && opIndex > 0 && opIndex <= currentOps.size()){
-	    return currentOps.get(opIndex-1);
-	}
-	return null;
+        if (currentOps != null && opIndex > 0 && opIndex <= currentOps.size()) {
+            return currentOps.get(opIndex - 1);
+        }
+        return null;
+    }
+
+    /** IR contents that selected the list in progress (a copy), or null between lists. */
+    public Buffer getCurrentInstruction() {
+        return currentInstruction != null ? new Buffer(currentInstruction) : null;
+    }
+
+    /** Micro-ops of the list in progress (read-only), or null between lists. */
+    public List<MicroOp> getCurrentOps() {
+        return currentOps;
+    }
+
+    /** Index in getCurrentOps() of the micro-op the next step runs (0 between lists). */
+    public int getNextOpIndex() {
+        return currentOps != null ? opIndex : 0;
+    }
+
+    /** Every instruction's micro-ops in registration order: a read-only copy (keys are copies). */
+    public Map<Buffer, List<MicroOp>> getMicrocode() {
+        Map<Buffer, List<MicroOp>> out = new LinkedHashMap<>();
+        for (Map.Entry<Buffer, List<MicroOp>> e : microcodeMap.entrySet()) {
+            out.put(new Buffer(e.getKey()), e.getValue());
+        }
+        return Collections.unmodifiableMap(out);
     }
 }
