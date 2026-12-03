@@ -1,0 +1,53 @@
+name: Counter
+description: >-
+  An 8-bit accumulator with INC and DEC. Step through it and watch the Z (zero)
+  and C (carry/borrow) flags as A wraps from FF to 00 and back.
+
+cpu:
+  endianness: BIG
+  ir: IR                 # the register whose contents pick the microcode to run
+
+registers:
+  - {name: PC, size: 1}  # program counter: 1 byte, so memory addresses are 1 byte too
+  - {name: IR, size: 0}  # instruction register: starts empty, FetchNext appends to it
+  - name: A
+    size: 1
+    init: [0xFE]
+  - {name: F, size: 1}   # flag register: bit 6 Z, bit 0 C
+
+flags:
+  - name: Z              # A is zero
+    expr: "!(A.0 | A.1 | A.2 | A.3 | A.4 | A.5 | A.6 | A.7)"
+    target: {reg: F, bit: 6}
+  - name: C_inc          # carry out of INC: bit 7 went 1 -> 0 (FF -> 00)
+    expr: "prev.A.7 & !A.7"
+    target: {reg: F, bit: 0}
+  - name: C_dec          # borrow out of DEC: bit 7 went 0 -> 1 (00 -> FF)
+    expr: "!prev.A.7 & A.7"
+    target: {reg: F, bit: 0}
+
+microcode:
+  # An empty IR means "no instruction yet": fetch one memory cell into IR.
+  []:
+    - {type: FetchNext, pc: PC, ir: IR}
+
+  0x01:                  # INC A
+    - {type: IncReg, reg: A}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: C_inc}
+    - {type: ClearIR, ir: IR}   # instruction done: empty IR, so the next step fetches
+
+  0x02:                  # DEC A
+    - {type: DecReg, reg: A}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: C_dec}
+    - {type: ClearIR, ir: IR}
+
+  0xFF:                  # HALT
+    - {type: ClearIR, ir: IR}
+    - {type: End}
+
+memory:
+  - at: 0x00
+    #       INC   INC   INC   DEC   DEC   HALT
+    cells: [0x01, 0x01, 0x01, 0x02, 0x02, 0xFF]

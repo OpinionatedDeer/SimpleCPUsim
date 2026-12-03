@@ -1,0 +1,71 @@
+name: Bitwise ops and flags
+description: >-
+  AND, OR and XOR between registers, with sign, zero and parity flags.
+  Flag expressions have no operator precedence: they evaluate strictly left to
+  right, which the parity flag uses to build XOR from & | and !.
+
+cpu:
+  endianness: BIG
+
+registers:
+  - {name: PC, size: 1}
+  - {name: IR, size: 0}
+  - {name: A, size: 1, init: [0x5A]}
+  - {name: B, size: 1, init: [0x0F]}
+  - {name: F, size: 1}   # bit 7 S, bit 6 Z, bit 2 P
+
+flags:
+  - name: S              # sign: top bit of A
+    expr: "A.7"
+    target: {reg: F, bit: 7}
+  - name: Z
+    expr: "!(A.0 | A.1 | A.2 | A.3 | A.4 | A.5 | A.6 | A.7)"
+    target: {reg: F, bit: 6}
+  # P = 1 when A has an even number of set bits.
+  # x XOR y is written "x | y & !(x & y)": left to right that is (x | y) & !(x & y).
+  # XOR pairs of bits, then pairs of pairs, then the two nibbles; P is the inverse.
+  - name: P
+    expr: "!( ((A.0 | A.1 & !(A.0 & A.1)) | (A.2 | A.3 & !(A.2 & A.3)) & !((A.0 | A.1 & !(A.0 & A.1)) & (A.2 | A.3 & !(A.2 & A.3))))
+            | ((A.4 | A.5 & !(A.4 & A.5)) | (A.6 | A.7 & !(A.6 & A.7)) & !((A.4 | A.5 & !(A.4 & A.5)) & (A.6 | A.7 & !(A.6 & A.7))))
+            & !( ((A.0 | A.1 & !(A.0 & A.1)) | (A.2 | A.3 & !(A.2 & A.3)) & !((A.0 | A.1 & !(A.0 & A.1)) & (A.2 | A.3 & !(A.2 & A.3))))
+               & ((A.4 | A.5 & !(A.4 & A.5)) | (A.6 | A.7 & !(A.6 & A.7)) & !((A.4 | A.5 & !(A.4 & A.5)) & (A.6 | A.7 & !(A.6 & A.7)))) ))"
+    target: {reg: F, bit: 2}
+
+microcode:
+  []:
+    - {type: FetchNext, pc: PC, ir: IR}
+  0x03:                  # XOR A,B
+    - {type: XorReg, r1: A, r2: B}
+    - {type: Flag, name: S}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: P}
+    - {type: ClearIR, ir: IR}
+  0x04:                  # AND A,B
+    - {type: AndReg, r1: A, r2: B}
+    - {type: Flag, name: S}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: P}
+    - {type: ClearIR, ir: IR}
+  0x05:                  # OR A,B
+    - {type: OrReg, r1: A, r2: B}
+    - {type: Flag, name: S}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: P}
+    - {type: ClearIR, ir: IR}
+  0x06:                  # INC B (flags unchanged)
+    - {type: IncReg, reg: B}
+    - {type: ClearIR, ir: IR}
+  0x07:                  # CLR A: A ^= A
+    - {type: XorReg, r1: A, r2: A}
+    - {type: Flag, name: S}
+    - {type: Flag, name: Z}
+    - {type: Flag, name: P}
+    - {type: ClearIR, ir: IR}
+  0xFF:                  # HALT
+    - {type: ClearIR, ir: IR}
+    - {type: End}
+
+memory:
+  - at: 0x00
+    #       AND   XOR   INC B OR    CLR A HALT
+    cells: [0x04, 0x03, 0x06, 0x05, 0x07, 0xFF]

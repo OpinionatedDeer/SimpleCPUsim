@@ -1,0 +1,42 @@
+name: Two-byte memory cells
+description: >-
+  Each memory address holds two bytes, so one FetchNext appends a whole 16-bit
+  word to IR and the microcode keys are words. A prefix word (ED 10) makes a
+  two-word instruction.
+
+cpu:
+  endianness: BIG
+
+registers:
+  - {name: PC, size: 1}  # 1-byte addresses, 2-byte cells
+  - {name: IR, size: 0}
+  - {name: A, size: 1}
+
+microcode:
+  []:
+    - {type: FetchNext, pc: PC, ir: IR}
+
+  [0x01, 0x00]:          # INC A
+    - {type: IncReg, reg: A}
+    - {type: ClearIR, ir: IR}
+
+  [0xED, 0x10]:          # prefix word: fetch the second word
+    - {type: FetchNext, pc: PC, ir: IR}
+  [0xED, 0x10, 0x02, 0x00]:   # A -= 2   (two words)
+    - {type: DecReg, reg: A}
+    - {type: DecReg, reg: A}
+    - {type: ClearIR, ir: IR}
+
+  [0xFF, 0x00]:          # HALT
+    - {type: ClearIR, ir: IR}
+    - {type: End}
+
+memory:
+  - at: 0x00
+    cells:
+      - [0x01, 0x00]     # INC A
+      - [0x01, 0x00]     # INC A
+      - [0x01, 0x00]     # INC A
+      - [0xED, 0x10]     # A -= 2 (first word)
+      - [0x02, 0x00]     #        (second word)
+      - [0xFF, 0x00]     # HALT
