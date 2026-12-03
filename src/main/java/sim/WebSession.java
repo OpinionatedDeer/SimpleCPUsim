@@ -1,6 +1,9 @@
 package sim;
 
+import java.math.BigInteger;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
@@ -177,8 +180,13 @@ public class WebSession {
         }
         j.endArray();
 
+        // Numeric address order (endian-aware): HashMap order differs between the JVM and TeaVM
+        List<Map.Entry<Buffer, Buffer>> cells = new ArrayList<>(cpu.memory.getMemoryMap().entrySet());
+        Endianness en = cpu.getEndianness();
+        cells.sort(Comparator.comparingInt((Map.Entry<Buffer, Buffer> e) -> e.getKey().getSize())
+                .thenComparing(e -> unsigned(e.getKey(), en)));
         j.key("memory").beginArray();
-        for (Map.Entry<Buffer, Buffer> e : cpu.memory.getMemoryMap().entrySet()) {
+        for (Map.Entry<Buffer, Buffer> e : cells) {
             j.beginArray().bytes(e.getKey()).bytes(e.getValue()).endArray();
         }
         j.endArray();
@@ -192,5 +200,15 @@ public class WebSession {
         j.endArray();
 
         return j.endObject().toString();
+    }
+
+    /** The buffer as an unsigned number (BIG: last byte least significant; LITTLE: first). */
+    static BigInteger unsigned(Buffer b, Endianness e) {
+        byte[] d = b.getData();
+        byte[] be = new byte[d.length + 1];   // leading 0 keeps it non-negative
+        for (int i = 0; i < d.length; i++) {
+            be[i + 1] = e == Endianness.BIG ? d[i] : d[d.length - 1 - i];
+        }
+        return new BigInteger(be);
     }
 }

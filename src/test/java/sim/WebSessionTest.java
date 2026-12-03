@@ -80,6 +80,17 @@ public class WebSessionTest {
         check("history is capped at HISTORY_LIMIT", has(s.state(), "\"undo\":" + WebSession.HISTORY_LIMIT + ","));
         check("stepList on a never-ending loop of one-op lists still returns", s.stepList() == 1);
 
+        // --- memory order ---
+        s.load("cpu: {endianness: LITTLE}\nregisters:\n  - {name: PC, size: 2}\n  - {name: IR, size: 0}\n"
+                + "microcode:\n  []: [{type: FetchNext, pc: PC, ir: IR}]\n"
+                + "memory:\n  - {at: [0x00, 0x01], cells: [3]}\n  - {at: [0xFF, 0x00], cells: [2]}\n  - {at: [0x01, 0x00], cells: [1]}\n");
+        check("memory is listed by numeric address (LITTLE: 0001, 00FF, 0100)",
+                has(s.state(), "\"memory\":[[[1,0],[1]],[[255,0],[2]],[[0,1],[3]]]"));
+        check("unsigned reads per endianness", WebSession.unsigned(buf(0x01, 0x02), Endianness.BIG).intValue() == 0x0102
+                && WebSession.unsigned(buf(0x01, 0x02), Endianness.LITTLE).intValue() == 0x0201
+                && WebSession.unsigned(buf(0xFF), Endianness.BIG).intValue() == 255
+                && WebSession.unsigned(buf(), Endianness.BIG).signum() == 0);
+
         // --- JSON escaping ---
         String esc = new Json().beginObject().key("k\"").str("a\\b\n\t\u0001é").key("n").nul()
                 .key("arr").beginArray().num(1).bool(true).str(null).endArray().endObject().toString();
