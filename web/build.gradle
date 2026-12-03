@@ -25,3 +25,41 @@ teavm {
         targetFileName = 'sim.js'
     }
 }
+
+// The same API trace on the JVM and from the TeaVM build in Node must match exactly
+tasks.register('parity') {
+    description = 'Diff the web API trace on the JVM against the TeaVM build (needs node)'
+    group = 'verification'
+    dependsOn 'testClasses', 'generateJavaScript'
+    def outDir = layout.buildDirectory.dir('parity')
+    doLast {
+        def dir = outDir.get().asFile
+        dir.mkdirs()
+        def jvm = new File(dir, 'jvm.txt'), js = new File(dir, 'js.txt')
+        def examples = rootProject.file('examples').absolutePath
+        jvm.withOutputStream { os ->
+            project.javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'sim.WebTrace'
+                args examples
+                standardOutput = os
+            }
+        }
+        js.withOutputStream { os ->
+            project.exec {
+                commandLine 'node', file('parity.mjs').absolutePath,
+                        layout.buildDirectory.file('generated/teavm/js/sim.js').get().asFile.absolutePath, examples
+                standardOutput = os
+            }
+        }
+        def a = jvm.readLines(), b = js.readLines()
+        for (int i = 0; i < Math.max(a.size(), b.size()); i++) {
+            if (i >= a.size() || i >= b.size() || a[i] != b[i]) {
+                throw new GradleException("JVM and JS traces differ at line ${i + 1}:\n  jvm: "
+                        + (i < a.size() ? a[i] : '<end>') + "\n  js:  " + (i < b.size() ? b[i] : '<end>')
+                        + "\n(full traces in ${dir})")
+            }
+        }
+        logger.lifecycle("Parity OK: ${a.size()} identical trace lines (${dir})")
+    }
+}
