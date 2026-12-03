@@ -123,7 +123,8 @@ Execution notes:
 
 - `End` and hardware faults (bad register, missing memory, missing instruction register, no microcode
   for IR, or any exception/error in a micro-op) **halt** the CPU permanently; `start()` will not resume it.
-  Pausing (`stop()`) is separate and resumable.
+- `step()` runs one micro-op and needs no `start()`; only a halt stops it. `run()` steps until halt or
+  `stop()` (e.g. called from `onStepComplete`), and can be called again to resume.
 - The instruction register is `IR` unless set with `cpu.setInstructionRegister("NAME")` (kept by `copy()`).
 - The control unit reports `FETCH` while running a `FetchNext` micro-op, `EXECUTE` for other
   micro-ops, and `HALT` once halted (including right after an external `cpu.halt()`).

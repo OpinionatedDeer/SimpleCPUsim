@@ -39,7 +39,8 @@ Single package `sim` under `src/main/java/sim/`.
   snapshot, or carry detection breaks — except the very first op ever run (`CPU.hasPrevSnapshot()`).
   Operator chains are flat and evaluated iteratively; parenthesis nesting is capped at 256.
 - **Halt** is sticky (`End`, faults -> `cpu.halt()`, which also sets the CU to HALT); `start()` won't resume.
-  `stop()` is a resumable pause. Any Throwable in `ControlUnit.step` halts: RuntimeExceptions are wrapped
+  Only halt blocks `step()`: it works without `start()` and after `stop()`. `start()`/`stop()` only control
+  the `run()` loop (`isRunning()` = between them). Any Throwable in `ControlUnit.step` halts: RuntimeExceptions are wrapped
   ("CPU Hardware Fault: ..."), Errors are rethrown unchanged.
 - **Registers** remember their declared size; `clearReg` resets to it. IR is declared `size: 0` and grows
   via `appendToReg` during fetch. Sizes (declared or grown) are capped at `Registers.MAX_SIZE` (1 MiB).

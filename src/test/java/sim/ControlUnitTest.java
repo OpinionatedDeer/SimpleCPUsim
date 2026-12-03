@@ -93,9 +93,10 @@ public class ControlUnitTest {
         check("instruction done after last op", cpu.cu.isInstructionDone());
 
         // --- Pause is not halt ---
+        CUState beforeStop = cpu.cu.getState();
         cpu.stop();
-        cpu.cu.step(cpu, "IR");
-        check("paused CPU keeps state (not HALT)", cpu.cu.getState() != CUState.HALT);
+        check("stop() keeps the control unit state (not HALT) and does not halt",
+                cpu.cu.getState() == beforeStop && beforeStop != CUState.HALT && !cpu.isHalted());
         cpu.start();
         check("paused CPU can resume", cpu.isRunning());
 
@@ -260,25 +261,20 @@ public class ControlUnitTest {
                             && c.getIteration().intValue() == 5);
         }
 
-        // --- Pause mid-instruction, then resume at the next op ---
+        // --- Pause mid-instruction: stepping continues at the next op ---
         CPU pause = machine(LE, new Flags(), 0x10);
         pause.cu.register(buf(0x10), List.of(new IncReg("A"), new IncReg("A"), new ClearIR("IR")));
         pause.start();
         pause.step();                    // fetch
         pause.step();                    // IncReg A -> 01
         pause.stop();
-        pause.step();
-        pause.cu.step(pause, "IR");
-        check("paused mid-instruction: steps ignored (A=01, EXECUTE, not done, 2 steps)",
-                pause.reg.read("A").equals(buf(0x01)) && pause.cu.getState() == CUState.EXECUTE
-                        && !pause.cu.isInstructionDone() && pause.getIteration().intValue() == 2 && !pause.isHalted());
         Buffer aPaused = pause.reg.read("A");
-        pause.start();
         pause.step();                    // IncReg A -> 02
-        pause.step();                    // ClearIR
-        check("resume continues at the next op and finishes the list (A=02, IR empty, done)",
+        pause.cu.step(pause, "IR");      // ClearIR, straight on the control unit: not counted
+        check("paused mid-instruction: step() and cu.step() run the next ops (A=02, IR empty, done, 3 counted steps)",
                 pause.reg.read("A").equals(buf(0x02)) && pause.reg.read("IR").getSize() == 0
-                        && pause.cu.isInstructionDone() && pause.getIteration().intValue() == 4);
+                        && pause.cu.isInstructionDone() && pause.getIteration().intValue() == 3
+                        && !pause.isHalted() && !pause.isRunning());
         check("A read while paused is a copy: the later IncReg does not change it (still 01)", aPaused.equals(buf(0x01)));
 
         // --- prev is snapshotted before every non-Flag op, never by a Flag op ---

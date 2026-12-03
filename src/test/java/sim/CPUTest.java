@@ -67,20 +67,18 @@ public class CPUTest {
                 big.reg.read("A").equals(buf(0x01, 0x02)) && big.reg.read("PC").equals(buf(0x09))
                 && it(big) == 19 && big.isHalted());
 
-        // --- step() before start() ---
+        // --- step() without start() (how a UI step button or timer drives the CPU) ---
         CPU idle = yamlCpu(LE, PROGRAM);
         int[] calls = {0};
         idle.setOnStepComplete(() -> calls[0]++);
-        String idleBefore = dump(idle);
         idle.step();
-        idle.step();
-        check("step() before start() is a no-op (no state change, no callback)",
-                dump(idle).equals(idleBefore) && calls[0] == 0 && !idle.isRunning() && !idle.isHalted());
-        idle.start();
-        idle.step();
-        check("after start(), step() runs exactly one micro-op",
+        check("step() without start() runs exactly one micro-op and calls back; isRunning stays false",
                 it(idle) == 1 && calls[0] == 1 && idle.reg.read("IR").equals(buf(0x80))
-                && idle.reg.read("PC").equals(buf(0x01)));
+                && idle.reg.read("PC").equals(buf(0x01)) && !idle.isRunning() && !idle.isHalted());
+        CPU stepped = yamlCpu(LE, PROGRAM);
+        stepped.start();
+        stepped.step();
+        check("... the same state as a step after start(), apart from isRunning", dump(stepped).equals(dump(idle)));
 
         // --- run() on a faulting program ---
         ControlUnit fcu = new ControlUnit();
@@ -144,14 +142,9 @@ public class CPUTest {
         p.run();
         check("stop() from onStepComplete makes run() return without halting",
                 it(p) == 6 && !p.isRunning() && !p.isHalted() && p.cu.getState() == CUState.FETCH);
-        String paused = dump(p);
         p.step();
-        p.step();
-        check("step() while paused is a no-op", dump(p).equals(paused));
-        p.start();
-        p.step();
-        check("start() resumes at the next micro-op (second INC's IncReg)",
-                p.isRunning() && it(p) == 7 && p.reg.read("A").equals(buf(0x03, 0x00)));
+        check("step() while paused runs the next micro-op (second INC's IncReg) and stays paused",
+                !p.isRunning() && it(p) == 7 && p.reg.read("A").equals(buf(0x03, 0x00)));
         p.run();
         check("resumed run() ends in the same state as an uninterrupted run()", dump(p).equals(dump(ref)));
 
@@ -257,7 +250,7 @@ public class CPUTest {
             samePaused &= dump(c1).equals(dump(c3));
         }
         check("run() and repeated step() reach identical state (LE, BE, flag program)", same);
-        check("pausing (stop, no-op step, start) every 3 steps doesn't change the result", samePaused);
+        check("pausing (stop, a step while paused, start) every 3 steps doesn't change the result", samePaused);
 
         // --- 2-byte PC carries from 00FF to 0100 (both endiannesses) ---
         for (Endianness e : List.of(LE, BE)) {
@@ -488,21 +481,24 @@ public class CPUTest {
         for (String n : new TreeSet<>(r.getRegisterNames())) sb.append(n).append('=').append(r.read(n).toHexString()).append(' ');
     }
 
-    /** Run to the end, pausing (stop, a no-op step, start) every pauseEvery steps; returns "halted" or the fault message. */
+    /**
+     * Run to the end, pausing (stop, a step while paused, start) every pauseEvery steps;
+     * returns "halted" or the fault message.
+     */
     static String drive(CPU c, int pauseEvery) {
         String outcome = "halted";
         c.start();
         for (int k = 1; k <= 10000 && c.isRunning(); k++) {
             try {
                 c.step();
+                if (k % pauseEvery == 0 && c.isRunning()) {
+                    c.stop();
+                    c.step();
+                    c.start();
+                }
             } catch (RuntimeException e) {
                 outcome = e.getMessage();
                 break;
-            }
-            if (k % pauseEvery == 0 && c.isRunning()) {
-                c.stop();
-                c.step();
-                c.start();
             }
         }
         return outcome;

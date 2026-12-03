@@ -44,9 +44,9 @@ public class ControlUnit {
 
         if (cpu == null) throw new IllegalArgumentException("CPU cannot be null");
 
-        // Paused CPUs keep their current state; only a real halt shows HALT
-        if (!cpu.isRunning()) {
-            if (cpu.isHalted()) state = CUState.HALT;
+        // Only a halted CPU refuses to step; a paused (stopped) one steps normally
+        if (cpu.isHalted()) {
+            state = CUState.HALT;
             return;
         }
 

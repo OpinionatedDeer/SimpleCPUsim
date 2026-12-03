@@ -319,19 +319,21 @@ public class E2ETest {
             CPU ran = handCpu(e, 1);
             outcome(ran::run);
             CPU cpu = handCpu(e, 1);
-            boolean pausedStepIgnored = true;
+            boolean pausedStepSame = true;
             cpu.start();
             for (int n = 1; cpu.isRunning() && n < 1000; n++) {
                 cpu.step();
                 if (n % 7 == 0 && cpu.isRunning()) {
                     cpu.stop();
-                    String paused = state(cpu);
+                    CPU twin = cpu.copy();
+                    twin.start();
+                    twin.step();
                     cpu.step();
-                    pausedStepIgnored &= state(cpu).equals(paused) && !cpu.isRunning() && !cpu.isHalted();
+                    pausedStepSame &= state(cpu).equals(state(twin)) && !cpu.isRunning();
                     cpu.start();
                 }
             }
-            check(e + ": step() while paused changes nothing", pausedStepIgnored);
+            check(e + ": step() while paused runs the same micro-op as a running step", pausedStepSame);
             check(e + ": pausing every 7 steps ends in the same state as run()", state(cpu).equals(state(ran)));
 
             String done = state(ran);
