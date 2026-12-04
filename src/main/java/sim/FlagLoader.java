@@ -5,15 +5,19 @@ import java.util.Map;
 
 public class FlagLoader {
 
+    private static final List<String> KEYS = List.of("name", "expr", "target");
+    private static final List<String> TARGET_KEYS = List.of("reg", "bit");
+
     /**
-     * Load flag definitions from YAML. Registers must already be loaded so
-     * every referenced register and bit can be validated up front.
+     * Load flag definitions from YAML into a new Flags; on any error nothing is returned.
+     * Registers must already be loaded so every referenced register and bit can be validated up front.
      */
-    public static void load(String filePath, Flags flags, Registers registers) {
-        if (filePath == null || flags == null || registers == null) {
-            throw new IllegalArgumentException("File path, Flags and Registers cannot be null");
+    public static Flags load(String filePath, Registers registers) {
+        if (filePath == null || registers == null) {
+            throw new IllegalArgumentException("File path and Registers cannot be null");
         }
 
+        Flags flags = new Flags();
         try {
             Object flagsObj = YamlUtil.loadSection(filePath, "flags");
             if (!(flagsObj instanceof List)) {
@@ -31,6 +35,9 @@ public class FlagLoader {
                 }
                 Map<?, ?> flag = (Map<?, ?>) obj;
 
+                Object nameObj = flag.get("name");
+                YamlUtil.rejectUnknownKeys(flag, KEYS,
+                        nameObj instanceof String s && !s.isEmpty() ? "flag " + s + " (#" + (i + 1) + ")" : ctx);
                 String name = YamlUtil.requireString(flag, "name", ctx);
                 ctx = "flag " + name + " (#" + (i + 1) + ")";
 
@@ -38,19 +45,25 @@ public class FlagLoader {
                 if (exprObj == null) {
                     throw new RuntimeException(ctx + ": missing 'expr'");
                 }
+                // Strings only: YAML turns an unquoted 1, 01 or 0x1 into the same number, and true into a boolean
+                if (!(exprObj instanceof String expr)) {
+                    throw new RuntimeException(ctx + ": 'expr' must be a string; quote it (expr: \"...\"), got "
+                            + yamlKind(exprObj) + " " + exprObj);
+                }
 
                 Object targetObj = flag.get("target");
                 if (!(targetObj instanceof Map)) {
                     throw new RuntimeException(ctx + ": 'target' must be a map {reg, bit}");
                 }
                 Map<?, ?> target = (Map<?, ?>) targetObj;
+                YamlUtil.rejectUnknownKeys(target, TARGET_KEYS, ctx + " target");
 
                 String reg = YamlUtil.requireString(target, "reg", ctx + " target");
                 int bit = YamlUtil.requireInt(target, "bit", ctx + " target");
 
                 FlagDefinition def;
                 try {
-                    def = new FlagDefinition(name, exprObj.toString(), reg, bit);
+                    def = new FlagDefinition(name, expr, reg, bit);
                 } catch (RuntimeException e) {
                     throw new RuntimeException(ctx + ": " + e.getMessage(), e);
                 }
@@ -60,12 +73,19 @@ public class FlagLoader {
                 } catch (RuntimeException e) {
                     throw new RuntimeException(ctx + ": " + e.getMessage(), e);
                 }
-
-                System.out.println("Added flag: " + name + " -> " + reg + "." + bit);
             }
 
         } catch (Exception e) {
             throw new RuntimeException("Flag load failed: " + e.getMessage(), e);
         }
+        return flags;
+    }
+
+    private static String yamlKind(Object v) {
+        if (v instanceof Boolean) return "a boolean";
+        if (v instanceof Number) return "a number";
+        if (v instanceof List) return "a list";
+        if (v instanceof Map) return "a map";
+        return "a " + v.getClass().getSimpleName();
     }
 }

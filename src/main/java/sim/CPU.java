@@ -21,8 +21,9 @@ public class CPU {
     // Register whose contents select the microcode list
     private String instructionRegister = "IR";
     private BigInteger iteration;
+    // True while run() loops (start() to stop() or halt); step() doesn't need it
     private boolean running;
-    // Set by End or a hardware fault; start() cannot resume a halted CPU
+    // Set by End or a CpuFault; start() cannot resume a halted CPU
     private boolean halted;
 
     private Runnable onStepComplete;
@@ -64,21 +65,29 @@ public class CPU {
         return instructionRegister;
     }
 
+    /** Called after each completed step; not after a step that throws a CpuFault. */
     public void setOnStepComplete(Runnable onStepComplete){
     	this.onStepComplete = onStepComplete;
     }
 
+    /**
+     * Run one micro-op. Works without start() (a UI step button or timer calls this directly);
+     * does nothing once the CPU is halted.
+     */
     public void step() {
-        if (!running) {
+        if (halted) {
             return;
         }
 
         cu.step(this, instructionRegister);
         iteration = iteration.add(BigInteger.ONE);
-	
-	if (onStepComplete != null) {onStepComplete.run();}
+
+        if (onStepComplete != null) {
+            onStepComplete.run();
+        }
     }
 
+    /** Step until halted or stop() is called (e.g. from onStepComplete). No step limit. */
     public void run() {
         start();
 
@@ -87,17 +96,18 @@ public class CPU {
         }
     }
 
+    /** Mark the CPU as running (run() calls this); refused once halted. Not needed before step(). */
     public void start() {
         if (halted) return;
         running = true;
     }
 
-    /** Pause execution; start() resumes. */
+    /** Make run() return after the current step; resumable, and step() still works. */
     public void stop() {
         running = false;
     }
 
-    /** Stop permanently (End micro-op or hardware fault). */
+    /** Stop permanently (End micro-op or a CpuFault). */
     public void halt() {
         running = false;
         halted = true;
@@ -112,6 +122,7 @@ public class CPU {
         return halted;
     }
 
+    /** Completed steps; a step that throws a CpuFault is not counted. */
     public BigInteger getIteration() {
         return iteration;
     }

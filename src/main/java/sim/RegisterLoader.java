@@ -5,11 +5,15 @@ import java.util.Map;
 
 public class RegisterLoader {
 
-    public static void loadRegistersFromYaml(String filePath, Registers registers) {
-        if (filePath == null || registers == null) {
-            throw new IllegalArgumentException("File path and Registers cannot be null");
+    private static final List<String> KEYS = List.of("name", "size", "init");
+
+    /** Load registers from YAML into a new Registers; on any error nothing is returned. */
+    public static Registers load(String filePath) {
+        if (filePath == null) {
+            throw new IllegalArgumentException("File path cannot be null");
         }
 
+        Registers registers = new Registers();
         try {
             Object regsObj = YamlUtil.loadSection(filePath, "registers");
             if (!(regsObj instanceof List)) {
@@ -31,6 +35,10 @@ public class RegisterLoader {
                 }
                 Map<?, ?> reg = (Map<?, ?>) obj;
 
+                // Keys first, so a typo such as 'nmae' is reported as one, not as a missing 'name'
+                Object nameObj = reg.get("name");
+                YamlUtil.rejectUnknownKeys(reg, KEYS,
+                        nameObj instanceof String s && !s.isEmpty() ? "register " + s : ctx);
                 String name = YamlUtil.requireString(reg, "name", ctx);
                 ctx = "register " + name;
                 int size = YamlUtil.requireInt(reg, "size", ctx);
@@ -57,13 +65,12 @@ public class RegisterLoader {
 
                     registers.write(name, initVal);
                 }
-
-                System.out.println("Added register: " + name + " size=" + size);
             }
 
         } catch (Exception e) {
             throw new RuntimeException("Register load failed: " + e.getMessage(), e);
         }
+        return registers;
     }
 
     private static Buffer parseBuffer(List<?> list, String ctx) {

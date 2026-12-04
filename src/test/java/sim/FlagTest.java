@@ -65,6 +65,13 @@ public class FlagTest {
         return "  - name: " + name + "\n    expr: \"" + expr + "\"\n    target: { reg: F, bit: " + bit + " }\n";
     }
 
+    /** m contains every part. */
+    private static boolean has(String m, String... parts) {
+        if (m == null) return false;
+        for (String p : parts) if (!m.contains(p)) return false;
+        return true;
+    }
+
     /** A(1), F(2), IR(0): what the validation and loader cases run against. */
     private static Registers vregs() {
         Registers r = new Registers();
@@ -76,7 +83,7 @@ public class FlagTest {
 
     private static String loadError(String content) {
         String path = yaml(content);
-        return errorOf(() -> FlagLoader.load(path, new Flags(), vregs()));
+        return errorOf(() -> FlagLoader.load(path, vregs()));
     }
 
     /** Flags targeting F, from (name, expr, bit) triples. */
@@ -313,16 +320,12 @@ public class FlagTest {
         // --- Microcode validation ---
         Flags empty = new Flags();
         check("error: microcode references undefined flag",
-                throwsOn(() -> MicroCodeLoader.load("src/test/resources/FlagTest/bad_microcode.yaml",
-                        new ControlUnit(), empty)));
+                throwsOn(() -> MicroCodeLoader.load("src/test/resources/FlagTest/bad_microcode.yaml", empty, null)));
 
         // --- Full CPU run ---
-        Registers r = new Registers();
-        RegisterLoader.loadRegistersFromYaml("src/test/resources/FlagTest/registers.yaml", r);
-        Flags flags = new Flags();
-        FlagLoader.load("src/test/resources/FlagTest/flags.yaml", flags, r);
-        ControlUnit cu = new ControlUnit();
-        MicroCodeLoader.load("src/test/resources/FlagTest/microcode.yaml", cu, flags);
+        Registers r = RegisterLoader.load("src/test/resources/FlagTest/registers.yaml");
+        Flags flags = FlagLoader.load("src/test/resources/FlagTest/flags.yaml", r);
+        ControlUnit cu = MicroCodeLoader.load("src/test/resources/FlagTest/microcode.yaml", flags, r);
 
         /*
            00: 80 50  INC A   FF -> 00   Z=1 C=1
@@ -456,6 +459,17 @@ public class FlagTest {
                             && m.contains(c[0]));
         }
         check("bit index 2147483647 (Integer.MAX_VALUE) still parses", !throwsOn(() -> FlagExprParser.parse("A.2147483647")));
+
+        // --- Digits are ASCII only (Arabic-Indic 3, fullwidth 3), like YAML byte values ---
+        String[][] nonAscii = {{"A.٣", "3"}, {"prev.A.３", "8"}, {"A.3٣", "4"}};
+        boolean rejected = true;
+        for (String[] c : nonAscii) {
+            String m = errorOf(() -> FlagExprParser.parse(c[0]));
+            rejected &= m != null && m.contains("Invalid character") && m.matches("(?s).*column " + c[1] + "\\b.*");
+        }
+        check("non-ASCII digits in a bit index are an invalid character at their column", rejected);
+        check("a non-ASCII digit inside a register name is part of the name",
+                !throwsOn(() -> FlagExprParser.parse("A٣.0")));
     }
 
     private static void prevSemantics() {
@@ -651,6 +665,18 @@ public class FlagTest {
         m = errorOf(() -> new FlagDefinition("IRQ", "IR.0", "F", 0).validate(vr));
         check("IR.0 with IR declared size 0: if rejected, says register IR has 0 bits",
                 m == null || (m.contains("IR") && m.contains("0 bits")));
+        // Validation uses the declared size: ClearIR shrinks a grown register back to it
+        Registers grown = vregs();
+        grown.appendToReg("IR", (byte) 0x01);
+        grown.appendToReg("A", (byte) 0x02);
+        String mIr = errorOf(() -> new FlagDefinition("GIR", "IR.0", "F", 0).validate(grown));
+        String mA = errorOf(() -> new FlagDefinition("GA", "A.8", "F", 0).validate(grown));
+        String mT = errorOf(() -> new FlagDefinition("GT", "1", "A", 8).validate(grown));
+        check("bits past the declared size of a grown register rejected (operand and target)",
+                has(mIr, "GIR", "IR", "0 bits") && has(mA, "GA", "bit 8", "register A", "8 bits")
+                        && has(mT, "GT", "bit 8", "register A", "8 bits"));
+        check("bits within the declared size of a grown register still accepted",
+                errorOf(() -> new FlagDefinition("GOK", "A.7", "A", 0).validate(grown)) == null);
         m = errorOf(() -> new FlagDefinition("MXQ", "A.2147483647", "F", 0).validate(vr));
         check("operand bit Integer.MAX_VALUE is a range error", m != null && m.contains("2147483647") && m.contains("8 bits"));
         m = errorOf(() -> new FlagDefinition("MXQ", "1", "F", Integer.MAX_VALUE).validate(vr));
@@ -696,11 +722,10 @@ public class FlagTest {
         check("target bit 16 on 2-byte F rejected at load", m != null && m.contains("BIGQ") && m.contains("16 bits"));
 
         // --- Target bit integers: decimal (leading zeros allowed) or 0x hex only ---
-        Flags oct = new Flags();
         String octPath = yaml("flags:\n" + entry("OCT", "A.0", "010") + entry("HEX", "A.0", "0x0B"));
-        Throwable t = thrown(() -> FlagLoader.load(octPath, oct, vregs()));
+        Flags oct = orNull(() -> FlagLoader.load(octPath, vregs()));
         check("target bit 010 loads as decimal bit 10 (not octal 8), 0x0B as bit 11",
-                t == null && oct.get("OCT").getTargetBit() == 10 && oct.get("HEX").getTargetBit() == 11);
+                oct != null && oct.get("OCT").getTargetBit() == 10 && oct.get("HEX").getTargetBit() == 11);
         for (String bit : new String[]{"0b1", "1_0", "1:30", "0x1_0", "\"10\""}) {
             m = loadError("flags:\n" + entry("NIQ", "A.0", bit));
             check("target bit " + bit + " is not an integer: rejected naming the flag and 'bit'",
@@ -719,9 +744,10 @@ public class FlagTest {
         check("100000-term '|' chain parses and evaluates on a 1 MiB stack (-> A.0 = 1)",
                 Boolean.TRUE.equals(evalOnFixedStack(chain, cur, prev)));
         String chainPath = yaml("flags:\n" + entry("CHAIN", chain, "0"));
-        Flags chainFlags = new Flags();
-        Throwable t = onFixedStack(() -> FlagLoader.load(chainPath, chainFlags, vregs()));
-        check("FlagLoader loads and validates a 100000-term chain on a 1 MiB stack", t == null && chainFlags.has("CHAIN"));
+        Flags[] chainFlags = {null};
+        Throwable t = onFixedStack(() -> chainFlags[0] = FlagLoader.load(chainPath, vregs()));
+        check("FlagLoader loads and validates a 100000-term chain on a 1 MiB stack",
+                t == null && chainFlags[0].has("CHAIN"));
         String badChain = "0" + "|0".repeat(99_998) + "|Nope.0";
         t = onFixedStack(() -> new FlagDefinition("BADCH", badChain, "F", 0).validate(vregs()));
         check("validate reaches the last of 100000 terms: unknown register Nope",
@@ -733,7 +759,7 @@ public class FlagTest {
         check("50000 nested parens: a RuntimeException (not StackOverflowError) at the 257th '(', column 257",
                 t instanceof RuntimeException && tooDeep(t.getMessage(), 257));
         String deepPath = yaml("flags:\n" + entry("DEEP", parens, "0"));
-        t = onFixedStack(() -> FlagLoader.load(deepPath, new Flags(), vregs()));
+        t = onFixedStack(() -> FlagLoader.load(deepPath, vregs()));
         check("FlagLoader, 50000 nested parens: 'Flag load failed', flag DEEP, nesting error at column 257",
                 t instanceof RuntimeException && t.getMessage().startsWith("Flag load failed")
                         && t.getMessage().contains("DEEP") && tooDeep(t.getMessage(), 257));

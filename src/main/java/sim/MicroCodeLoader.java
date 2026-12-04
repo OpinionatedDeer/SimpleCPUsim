@@ -7,16 +7,34 @@ import java.util.function.Supplier;
 
 public class MicroCodeLoader {
 
-    public static void load(String filePath, ControlUnit cu) {
-        load(filePath, cu, null);
+    // The fields each micro-op type takes, besides 'type'
+    private static final Map<String, List<String>> FIELDS = Map.of(
+            "FetchNext", List.of("pc", "ir"),
+            "ClearIR", List.of("ir"),
+            "IncReg", List.of("reg"),
+            "DecReg", List.of("reg"),
+            "AndReg", List.of("r1", "r2"),
+            "OrReg", List.of("r1", "r2"),
+            "XorReg", List.of("r1", "r2"),
+            "Flag", List.of("name"),
+            "End", List.of());
+
+    /** Load microcode into a new ControlUnit without checking flag or register names. */
+    public static ControlUnit load(String filePath) {
+        return load(filePath, null, null);
     }
 
-    /** If flags is non-null, every Flag micro-op must name a defined flag. */
-    public static void load(String filePath, ControlUnit cu, Flags flags) {
-        if (filePath == null || cu == null) {
-            throw new IllegalArgumentException("File path and ControlUnit cannot be null");
+    /**
+     * Load microcode into a new ControlUnit; on any error nothing is returned.
+     * If flags is non-null, every Flag micro-op must name a defined flag.
+     * If registers is non-null, every register a micro-op names must exist.
+     */
+    public static ControlUnit load(String filePath, Flags flags, Registers registers) {
+        if (filePath == null) {
+            throw new IllegalArgumentException("File path cannot be null");
         }
 
+        ControlUnit cu = new ControlUnit();
         try {
             Object mcObj = YamlUtil.loadSection(filePath, "microcode");
             if (!(mcObj instanceof Map)) {
@@ -58,7 +76,7 @@ public class MicroCodeLoader {
                     }
                     Map<?, ?> opMap = (Map<?, ?>) obj;
 
-                    microOps.add(parseOp(opMap, flags, opCtx));
+                    microOps.add(parseOp(opMap, flags, registers, opCtx));
                 }
 
                 cu.register(instruction, microOps);
@@ -67,12 +85,42 @@ public class MicroCodeLoader {
         } catch (Exception e) {
             throw new RuntimeException("Microcode load failed: " + e.getMessage(), e);
         }
+        return cu;
     }
 
-    private static MicroOp parseOp(Map<?, ?> opMap, Flags flags, String ctx) {
+    private static MicroOp parseOp(Map<?, ?> opMap, Flags flags, Registers registers, String ctx) {
+        if (!opMap.containsKey("type")) {
+            // A misspelt 'type' (e.g. 'tpye') would otherwise only show up as "missing 'type'"
+            for (Object k : opMap.keySet()) {
+                if ("type".equals(YamlUtil.closest(String.valueOf(k), List.of("type")))) {
+                    throw new RuntimeException(ctx + ": unknown key '" + k + "' (did you mean 'type'?)");
+                }
+            }
+        }
         String type = YamlUtil.requireString(opMap, "type", ctx);
         ctx = ctx + " (" + type + ")";
 
+        // Every type needs a FIELDS entry: a type missing from it is unknown, so its keys can't go unchecked
+        List<String> fields = FIELDS.get(type);
+        if (fields == null) {
+            throw new RuntimeException(ctx + ": unknown micro-op type");
+        }
+        List<String> allowed = new ArrayList<>(List.of("type"));
+        allowed.addAll(fields);
+        YamlUtil.rejectUnknownKeys(opMap, allowed, ctx);
+
+        MicroOp op = buildOp(type, opMap, flags, ctx);
+        if (registers != null) {
+            for (String name : op.registers()) {
+                if (!registers.has(name)) {
+                    throw new RuntimeException(ctx + ": register not found: " + name);
+                }
+            }
+        }
+        return op;
+    }
+
+    private static MicroOp buildOp(String type, Map<?, ?> opMap, Flags flags, String ctx) {
         switch (type) {
             case "FetchNext":
                 return create(ctx, FetchNext::new,

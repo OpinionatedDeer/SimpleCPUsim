@@ -83,6 +83,8 @@ flags:
 
 Expression rules:
 
+- `expr` must be a YAML string. Quote it, constants included (`expr: "1"`); an unquoted expression
+  starting with `!` is read by YAML as a tag and rejected with a hint to quote it.
 - Operands: `REG.BIT` (current value), `prev.REG.BIT` (previous value), constants `0` / `1`
 - Operators: `!` (prefix NOT), `&`, `|`, and parentheses for grouping. Whitespace is optional.
   Parentheses nest at most 256 levels deep; chains of `&`/`|` and runs of `!` can be any length.
@@ -96,9 +98,20 @@ Expression rules:
 advance it, so a flag placed after `IncReg` can compare against the value before the increment.
 (The very first micro-op a CPU runs always takes a snapshot, even a `Flag`, so `prev` is never the live state.)
 
-Registers must be loaded before flags (`FlagLoader.load(path, flags, registers)`), which validates
-every register and bit index. Pass the same `Flags` to `MicroCodeLoader.load(path, cu, flags)` to catch
-undefined flag names at load time.
+Each loader returns a new object, and a failed load throws without returning anything:
+
+```java
+Registers regs = RegisterLoader.load("registers.yaml");
+Flags flags = FlagLoader.load("flags.yaml", regs);            // checks every register and bit index
+ControlUnit cu = MicroCodeLoader.load("microcode.yaml", flags, regs);
+CPU cpu = new CPU(memory, regs, cu, flags, Endianness.BIG);
+```
+
+Registers must be loaded first. `FlagLoader` validates every register and bit index against the register's
+declared size. `MicroCodeLoader` rejects undefined flag names and unknown register names; pass `null` for
+`flags` or `registers` to skip that check (`MicroCodeLoader.load(path)` skips both). One file may hold
+all three sections.
+Digits in expressions are ASCII `0`-`9` only.
 
 Endianness applies consistently: `IncReg`, `DecReg`, the PC increment in `FetchNext`, and flag bit
 numbering all treat the last byte (`BIG`) or first byte (`LITTLE`) as least
@@ -117,9 +130,13 @@ significant. Register `init` values and memory addresses are written in storage 
 
 Execution notes:
 
-- `End` and hardware faults (bad register, missing memory, missing instruction register, no microcode
-  for IR, or any exception/error in a micro-op) **halt** the CPU permanently; `start()` will not resume it.
-  Pausing (`stop()`) is separate and resumable.
+- `End` and faults **halt** the CPU permanently; `start()` will not resume it. Faults are thrown as
+  `CpuFault`, whose `getKind()` is `DECODE` (missing instruction register, no microcode for IR:
+  `CPU decode fault: ...`) or `EXECUTE` (bad register, missing memory, or any exception in a micro-op:
+  `CPU execution fault: ...`). `getDetail()` is the message without that prefix. A Java `Error` also
+  halts and is rethrown as is.
+- `step()` runs one micro-op and needs no `start()`; only a halt stops it. `run()` steps until halt or
+  `stop()` (e.g. called from `onStepComplete`), and can be called again to resume.
 - The instruction register is `IR` unless set with `cpu.setInstructionRegister("NAME")` (kept by `copy()`).
 - The control unit reports `FETCH` while running a `FetchNext` micro-op, `EXECUTE` for other
   micro-ops, and `HALT` once halted (including right after an external `cpu.halt()`).
@@ -129,5 +146,6 @@ Execution notes:
 - YAML numbers are decimal (leading zeros stay decimal: `010` is ten) or `0x` hex. YAML 1.1 forms such as
   `0b101`, `1_000` and `1:30` are rejected. Byte values must be 0..255; register sizes 0..1048576.
 - Duplicate YAML keys are load errors, including two opcode keys for the same bytes (`1` and `[0x01]`).
+- Unknown keys inside an entry are load errors, with a hint for typos: `unknown key 'inti' (did you mean 'init'?)`.
 
 

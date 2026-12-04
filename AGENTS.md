@@ -24,11 +24,16 @@ Single package `sim` under `src/main/java/sim/`.
 
 ## Code conventions
 - Micro-ops: package-private classes in `MicroOp.java`; register new types in the `switch` in
-  `MicroCodeLoader.parseOp` and document them in the README micro-op table.
-- YAML parsing: use `YamlUtil` (`parseByte`, `requireString`, `requireInt`) and include context
-  (which register / instruction / micro-op) in error messages. Open files with try-with-resources.
+  `MicroCodeLoader.buildOp` *and* their fields in `MicroCodeLoader.FIELDS` (a type missing from `FIELDS`
+  is rejected as unknown), override `registers()` if the op names registers, and document them in the
+  README micro-op table.
+- YAML parsing: use `YamlUtil` (`parseByte`, `requireString`, `requireInt`, `rejectUnknownKeys`) and include
+  context (which register / instruction / micro-op) in error messages. Every YAML entry rejects unknown
+  keys. Open files with try-with-resources.
 - `Registers.read` returns a copy; modify the copy and `write` it back.
 - Throw `RuntimeException` with a descriptive message; loaders wrap errors as "X load failed: ...".
+- Loaders return a new object (`RegisterLoader.load(path)`, `FlagLoader.load(path, regs)`,
+  `MicroCodeLoader.load(path, flags, regs)`) and never fill a caller's object, so a failed load leaves nothing behind.
 
 ## Semantics that are easy to break
 - **Endianness** is a CPU setting. `MicroOp.addOne` (Inc/Dec/PC increment) and `Buffer.getBit/setBit`
@@ -39,13 +44,17 @@ Single package `sim` under `src/main/java/sim/`.
   snapshot, or carry detection breaks — except the very first op ever run (`CPU.hasPrevSnapshot()`).
   Operator chains are flat and evaluated iteratively; parenthesis nesting is capped at 256.
 - **Halt** is sticky (`End`, faults -> `cpu.halt()`, which also sets the CU to HALT); `start()` won't resume.
-  `stop()` is a resumable pause. Any Throwable in `ControlUnit.step` halts: RuntimeExceptions are wrapped
-  ("CPU Hardware Fault: ..."), Errors are rethrown unchanged.
+  Only halt blocks `step()`: it works without `start()` and after `stop()`. `start()`/`stop()` only control
+  the `run()` loop (`isRunning()` = between them). Any Throwable in `ControlUnit.step` halts. Faults are thrown
+  as `CpuFault` with a kind: DECODE ("CPU decode fault: ...", IR unreadable or no microcode for it) or EXECUTE
+  ("CPU execution fault: ...", a micro-op threw; the original is the cause). Errors are rethrown unchanged.
 - **Registers** remember their declared size; `clearReg` resets to it. IR is declared `size: 0` and grows
   via `appendToReg` during fetch. Sizes (declared or grown) are capped at `Registers.MAX_SIZE` (1 MiB).
   The instruction register name is set per CPU (`setInstructionRegister`, default `"IR"`).
 - **Memory** cells may be multi-byte (CPU-defined) but not empty; `FetchNext` appends the whole cell.
   Addresses match by exact bytes, so address width must equal PC width.
+- **Threading**: single-threaded, not thread-safe. The (future) UI calls `step()` from a button or timer on
+  its own thread; `run()` has no step limit by design.
 - `CPU.copy()` is meant for undo history: it must deep-copy registers, memory, CU position, prev
   snapshot, halted state and the instruction register name (flag definitions are shared, immutable).
 - **YAML numbers** go through `YamlUtil.loadSection`: only decimal (`010` is ten) and `0x` hex are ints,

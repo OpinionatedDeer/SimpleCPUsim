@@ -25,18 +25,18 @@ public class LoaderTest {
 
     private static String regError(String content) {
         String path = yaml("regs.yaml", content);
-        return errorOf(() -> RegisterLoader.loadRegistersFromYaml(path, new Registers()));
+        return errorOf(() -> RegisterLoader.load(path));
     }
 
     private static String mcError(String content) {
         String path = yaml("mc.yaml", content);
-        return errorOf(() -> MicroCodeLoader.load(path, new ControlUnit()));
+        return errorOf(() -> MicroCodeLoader.load(path));
     }
 
     /** FlagLoader error against registers A (1 byte) and F (2 bytes). */
     private static String flagError(String content) {
         String path = yaml("flags.yaml", content);
-        return errorOf(() -> FlagLoader.load(path, new Flags(), flagRegs()));
+        return errorOf(() -> FlagLoader.load(path, flagRegs()));
     }
 
     private static Registers flagRegs() {
@@ -47,22 +47,17 @@ public class LoaderTest {
     }
 
     private static Registers regs(String file, String content) {
-        Registers r = new Registers();
-        RegisterLoader.loadRegistersFromYaml(yaml(file, content), r);
-        return r;
+        return RegisterLoader.load(yaml(file, content));
     }
 
     /** Loaded registers, or null if the load throws. */
     private static Registers regsOrNull(String file, String content) {
         String path = yaml(file, content);
-        Registers r = new Registers();
-        return thrown(() -> RegisterLoader.loadRegistersFromYaml(path, r)) == null ? r : null;
+        return orNull(() -> RegisterLoader.load(path));
     }
 
     private static ControlUnit mc(String file, String content) {
-        ControlUnit cu = new ControlUnit();
-        MicroCodeLoader.load(yaml(file, content), cu);
-        return cu;
+        return MicroCodeLoader.load(yaml(file, content));
     }
 
     /** One cu.step on a CPU with IR (declared size 0) holding ir, and A = 00; a fault is printed, not thrown. */
@@ -89,10 +84,19 @@ public class LoaderTest {
         dir = Files.createTempDirectory("simloader");
 
         // --- Registers ---
-        Registers ok = new Registers();
-        RegisterLoader.loadRegistersFromYaml(yaml("ok.yaml",
-                "registers:\n  - name: A\n    size: 2\n    init: [0xFF, 255]\n"), ok);
+        Registers ok = RegisterLoader.load(yaml("ok.yaml",
+                "registers:\n  - name: A\n    size: 2\n    init: [0xFF, 255]\n"));
         check("init accepts 0xFF and 255", ok.read("A").equals(buf(0xFF, 0xFF)));
+
+        // --- Loaders return a new object per call; a failed load returns nothing to clean up ---
+        String twice = yaml("twice.yaml", "registers:\n  - {name: A, size: 1}\nmicrocode:\n  0x01:\n"
+                + "    - {type: IncReg, reg: A}\nflags:\n  - {name: Z, expr: \"!A.0\", target: {reg: A, bit: 7}}\n");
+        Registers r1 = RegisterLoader.load(twice), r2 = RegisterLoader.load(twice);
+        r1.write("A", buf(0x05));
+        Flags f1 = FlagLoader.load(twice, r1), f2 = FlagLoader.load(twice, r1);
+        ControlUnit c1 = MicroCodeLoader.load(twice, f1, r1), c2 = MicroCodeLoader.load(twice, f1, r1);
+        check("each load returns a new Registers / Flags / ControlUnit (one file can hold all three sections)",
+                r1 != r2 && r2.read("A").equals(buf(0x00)) && f1 != f2 && f2.has("Z") && c1 != c2);
 
         String m;
         m = regError("registers:\n  - name: A\n    size: \"2\"\n");
@@ -125,12 +129,14 @@ public class LoaderTest {
         check("missing type rejected", m != null && m.contains("'type'"));
 
         check("missing file reported", throwsOn(() ->
-                MicroCodeLoader.load(dir.resolve("nope.yaml").toString(), new ControlUnit())));
+                MicroCodeLoader.load(dir.resolve("nope.yaml").toString())));
 
         registerValues();
         registerErrors();
         microcodeShape();
         microcodeDispatch();
+        microcodeRegisters();
+        unknownKeys();
         flagLoader();
         integerFormats();
         duplicatesAndMerges();
@@ -212,7 +218,7 @@ public class LoaderTest {
         check("negative size rejected naming register A and the size", has(m, "register A", "-1"));
 
         String huge = yaml("huge_size.yaml", "registers:\n  - name: A\n    size: 2147483647\n");
-        Throwable t = thrown(() -> RegisterLoader.loadRegistersFromYaml(huge, new Registers()));
+        Throwable t = thrown(() -> RegisterLoader.load(huge));
         check("size 2147483647 is a RuntimeException naming register A, the size and the 1 MiB limit",
                 t instanceof RuntimeException && has(t.getMessage(), "register A", "2147483647", "1048576"));
 
@@ -306,19 +312,18 @@ public class LoaderTest {
         CPU alias = stepWithIR(mc("alias.yaml", "microcode:\n  0x01: &inc\n    - {type: IncReg, reg: A}\n  0x02: *inc\n"), 0x02);
         check("YAML alias reuses an op list under another opcode", alias.reg.read("A").equals(buf(0x01)));
 
-        ControlUnit octCu = new ControlUnit();
         String octMc = yaml("oct_mc.yaml", "microcode:\n  010:\n    - {type: IncReg, reg: A}\n");
-        boolean octThrew = thrown(() -> MicroCodeLoader.load(octMc, octCu)) != null;
+        ControlUnit octCu = orNull(() -> MicroCodeLoader.load(octMc));
         check("unquoted opcode key 010 is decimal: IR 0A dispatches, IR 08 does not",
-                !octThrew && stepWithIR(octCu, 10).reg.read("A").equals(buf(0x01))
+                octCu != null && stepWithIR(octCu, 10).reg.read("A").equals(buf(0x01))
                         && stepWithIR(octCu, 8).reg.read("A").equals(buf(0x00)));
         check("unquoted opcode key 010 is named instruction 0AH",
                 has(mcError("microcode:\n  010:\n    - type: Bogus\n"), "instruction 0AH", "unknown micro-op"));
 
-        ControlUnit hexCu = new ControlUnit();
         String hexMc = yaml("hex_mc.yaml", "microcode:\n  0xFF:\n    - {type: IncReg, reg: A}\n  0xAb:\n    - {type: IncReg, reg: A}\n");
+        ControlUnit hexCu = orNull(() -> MicroCodeLoader.load(hexMc));
         check("unquoted opcode keys 0xFF and mixed-case 0xAb dispatch IR FF and IR AB",
-                thrown(() -> MicroCodeLoader.load(hexMc, hexCu)) == null
+                hexCu != null
                         && stepWithIR(hexCu, 0xFF).reg.read("A").equals(buf(0x01))
                         && stepWithIR(hexCu, 0xAB).reg.read("A").equals(buf(0x01)));
 
@@ -342,24 +347,103 @@ public class LoaderTest {
         // --- Flag names in microcode ---
         String flagMc = yaml("flag_mc.yaml", "microcode:\n  0x07:\n    - type: Flag\n      name: SIGN\n");
         check("undefined Flag name accepted when no Flags is passed",
-                errorOf(() -> MicroCodeLoader.load(flagMc, new ControlUnit())) == null);
+                errorOf(() -> MicroCodeLoader.load(flagMc)) == null);
         Flags sign = new Flags();
         sign.define(new FlagDefinition("ZERO", "1", "F", 1));
         check("undefined Flag name rejected when empty or other Flags are passed",
-                has(errorOf(() -> MicroCodeLoader.load(flagMc, new ControlUnit(), new Flags())),
+                has(errorOf(() -> MicroCodeLoader.load(flagMc, new Flags(), null)),
                         "flag not defined: SIGN", "micro-op #1")
-                        && has(errorOf(() -> MicroCodeLoader.load(flagMc, new ControlUnit(), sign)),
+                        && has(errorOf(() -> MicroCodeLoader.load(flagMc, sign, null)),
                         "flag not defined: SIGN", "micro-op #1"));
         sign.define(new FlagDefinition("SIGN", "1", "F", 0));
         check("defined Flag name accepted when Flags is passed",
-                errorOf(() -> MicroCodeLoader.load(flagMc, new ControlUnit(), sign)) == null);
+                errorOf(() -> MicroCodeLoader.load(flagMc, sign, null)) == null);
+    }
+
+    private static void microcodeRegisters() {
+        // --- Register names in microcode (checked when Registers is passed) ---
+        Registers r = new Registers();
+        r.addReg("PC", 1);
+        r.addReg("IR", 0);
+        r.addReg("A", 1);
+        r.addReg("B", 1);
+
+        String good = yaml("mc_regs_ok.yaml", "microcode:\n  []:\n    - {type: FetchNext, pc: PC, ir: IR}\n"
+                + "  0x01:\n    - {type: IncReg, reg: A}\n    - {type: DecReg, reg: B}\n    - {type: AndReg, r1: A, r2: B}\n"
+                + "    - {type: OrReg, r1: B, r2: A}\n    - {type: XorReg, r1: A, r2: A}\n    - {type: ClearIR, ir: IR}\n"
+                + "    - {type: End}\n");
+        check("microcode naming only existing registers loads when Registers is passed",
+                errorOf(() -> MicroCodeLoader.load(good, null, r)) == null);
+
+        String typo = yaml("mc_regs_typo.yaml", "microcode:\n  0x07:\n    - {type: IncReg, reg: TYPO}\n");
+        check("unknown register accepted when no Registers is passed",
+                errorOf(() -> MicroCodeLoader.load(typo)) == null
+                        && errorOf(() -> MicroCodeLoader.load(typo, new Flags(), null)) == null);
+
+        // Each case puts Nope in one field of an op placed after End, so it is micro-op #2
+        String[][] opFields = {{"FetchNext", "pc", "ir"}, {"ClearIR", "ir"}, {"IncReg", "reg"}, {"DecReg", "reg"},
+                {"AndReg", "r1", "r2"}, {"OrReg", "r1", "r2"}, {"XorReg", "r1", "r2"}};
+        for (String[] op : opFields) {
+            String[] valid = op[0].equals("FetchNext") ? new String[]{"PC", "IR"} : new String[]{"A", "B"};
+            boolean named = true;
+            for (int bad = 1; bad < op.length; bad++) {
+                StringBuilder y = new StringBuilder("microcode:\n  0x07:\n    - type: End\n    - type: " + op[0] + "\n");
+                for (int f = 1; f < op.length; f++) {
+                    y.append("      ").append(op[f]).append(": ").append(f == bad ? "Nope" : valid[f - 1]).append('\n');
+                }
+                String path = yaml("mc_regs_bad.yaml", y.toString());
+                String m = errorOf(() -> MicroCodeLoader.load(path, null, r));
+                named &= has(m, "Microcode load failed", "instruction 07H", "micro-op #2", "(" + op[0] + ")",
+                        "register not found: Nope");
+            }
+            check(op[0] + ": unknown register in each field rejected at load, naming instruction, "
+                    + "micro-op #2, type and register", named);
+        }
+    }
+
+    private static void unknownKeys() {
+        // --- Unknown keys inside entries are rejected; close ones are reported as typos ---
+        check("register typo 'inti' names the register and suggests 'init'",
+                has(regError("registers:\n  - name: A\n    size: 1\n    inti: [0x05]\n"),
+                        "Register load failed", "register A: unknown key 'inti' (did you mean 'init'?)"));
+        check("register typo 'nmae' is reported as a typo, not as a missing 'name'",
+                has(regError("registers:\n  - nmae: A\n    size: 1\n"), "register #1: unknown key 'nmae' (did you mean 'name'?)"));
+        check("unrelated register key lists the allowed keys",
+                has(regError("registers:\n  - {name: A, size: 1, colour: red}\n"),
+                        "register A: unknown key 'colour' (allowed: name, size, init)"));
+        check("non-string key is unknown too",
+                has(regError("registers:\n  - {name: A, size: 1, 1: x}\n"), "register A: unknown key '1'"));
+        check("case typo 'Size' suggests 'size'",
+                has(regError("registers:\n  - {name: A, Size: 1}\n"), "unknown key 'Size' (did you mean 'size'?)"));
+
+        check("flag typo 'tareget' names the flag and suggests 'target'",
+                has(flagError("flags:\n  - {name: CARRY, expr: \"1\", tareget: {reg: F, bit: 0}}\n"),
+                        "Flag load failed", "flag CARRY (#1): unknown key 'tareget' (did you mean 'target'?)"));
+        check("flag target typo 'regg' suggests 'reg'",
+                has(flagError("flags:\n  - {name: CARRY, expr: \"1\", target: {regg: F, bit: 0}}\n"),
+                        "flag CARRY (#1) target: unknown key 'regg' (did you mean 'reg'?)"));
+
+        check("micro-op field typo 'regg' names instruction, op and type, suggests 'reg'",
+                has(mcError("microcode:\n  0x07:\n    - {type: IncReg, regg: A}\n"),
+                        "Microcode load failed", "instruction 07H, micro-op #1 (IncReg): unknown key 'regg' (did you mean 'reg'?)"));
+        check("a field of another op type is unknown: End takes only 'type'",
+                has(mcError("microcode:\n  0x07:\n    - {type: End, reg: A}\n"), "(End): unknown key 'reg' (allowed: type)"));
+        check("FetchNext lists its own fields: type, pc, ir",
+                has(mcError("microcode:\n  0x07:\n    - {type: FetchNext, pc: PC, ir: IR, extra: 1}\n"),
+                        "(FetchNext): unknown key 'extra' (allowed: type, pc, ir)"));
+        check("misspelt 'tpye' is reported as a typo of 'type', not as a missing 'type'",
+                has(mcError("microcode:\n  0x07:\n    - {tpye: IncReg, reg: A}\n"),
+                        "micro-op #1: unknown key 'tpye' (did you mean 'type'?)"));
+        check("an unknown type is still reported as an unknown type, not as unknown keys",
+                has(mcError("microcode:\n  0x07:\n    - {type: Bogus, foo: 1}\n"), "(Bogus): unknown micro-op type"));
+        check("YAML merge keys (<<) are not unknown keys",
+                regsOrNull("merge_ok.yaml", "b: &b {size: 1}\nregisters:\n  - {<<: *b, name: A}\n") != null);
     }
 
     private static void flagLoader() {
         // --- FlagLoader ---
-        Flags fl = new Flags();
-        FlagLoader.load(yaml("flags_ok.yaml", "flags:\n  - name: Z\n    expr: \"!(A.0 | A.7)\"\n    target: { reg: F, bit: 15 }\n"
-                + "  - {name: C, expr: \"prev.A.7 & !A.7\", target: {reg: F, bit: 0}}\n"), fl, flagRegs());
+        Flags fl = FlagLoader.load(yaml("flags_ok.yaml", "flags:\n  - name: Z\n    expr: \"!(A.0 | A.7)\"\n    target: { reg: F, bit: 15 }\n"
+                + "  - {name: C, expr: \"prev.A.7 & !A.7\", target: {reg: F, bit: 0}}\n"), flagRegs());
         check("valid flags load; last bit of a 2-byte target accepted",
                 fl.has("Z") && fl.has("C") && fl.get("Z").getTargetReg().equals("F") && fl.get("Z").getTargetBit() == 15);
         for (Endianness e : Endianness.values()) {
@@ -372,10 +456,9 @@ public class LoaderTest {
                     set && c.reg.read("F").equals(buf(0x00, 0x00)));
         }
 
-        Flags none = new Flags();
         String emptyList = yaml("flags_empty.yaml", "flags: []\n");
-        check("empty flags list loads nothing",
-                errorOf(() -> FlagLoader.load(emptyList, none, flagRegs())) == null && none.getFlagNames().isEmpty());
+        Flags none = orNull(() -> FlagLoader.load(emptyList, flagRegs()));
+        check("empty flags list loads nothing", none != null && none.getFlagNames().isEmpty());
         check("comment-only file: missing 'flags' section", has(flagError("# only a comment\n"), "Missing 'flags' section"));
         check("null or scalar 'flags' is not a list",
                 has(flagError("flags:\n"), "must be a list") && has(flagError("flags: 5\n"), "must be a list"));
@@ -408,18 +491,17 @@ public class LoaderTest {
         check("expression syntax error names flag and column",
                 has(flagError(head + "expr: \"A.1 &\", target: {reg: F, bit: 0}}\n"), "CARRY", "column 6"));
 
-        Flags octFlags = new Flags();
         String octFlag = yaml("oct_flag.yaml", head + "expr: \"1\", target: {reg: F, bit: 010}}\n");
-        boolean octThrew = thrown(() -> FlagLoader.load(octFlag, octFlags, flagRegs())) != null;
-        check("unquoted target bit 010 is decimal 10", !octThrew && octFlags.has("CARRY") && octFlags.get("CARRY").getTargetBit() == 10);
+        Flags octFlags = orNull(() -> FlagLoader.load(octFlag, flagRegs()));
+        check("unquoted target bit 010 is decimal 10", octFlags != null && octFlags.has("CARRY") && octFlags.get("CARRY").getTargetBit() == 10);
 
-        Flags hexFlags = new Flags();
         Registers wide = flagRegs();
         wide.addReg("W", 32);
         String hexFlag = yaml("hex_flag.yaml", "flags:\n  - {name: HI, expr: \"1\", target: {reg: W, bit: 0xFF}}\n"
                 + "  - {name: MID, expr: \"1\", target: {reg: W, bit: 0xAb}}\n");
+        Flags hexFlags = orNull(() -> FlagLoader.load(hexFlag, wide));
         check("unquoted target bit 0xFF / mixed-case 0xAb are 255 / 171",
-                thrown(() -> FlagLoader.load(hexFlag, hexFlags, wide)) == null
+                hexFlags != null
                         && hexFlags.get("HI").getTargetBit() == 255 && hexFlags.get("MID").getTargetBit() == 171);
 
         check("expr bit index beyond int range names flag and column",
@@ -433,6 +515,23 @@ public class LoaderTest {
         check("non-string target reg rejected with flag name", has(m, "CARRY", "reg"));
         check("non-string target reg is reported as the wrong type, not missing",
                 has(m, "CARRY", "'reg'", "must be a string") && !m.contains("missing"));
+
+        // --- expr must be a YAML string; constants too ("1"), since YAML turns 1, 01 and 0x1 into the same number ---
+        String[] notStrings = {"true", "1", "0", "0x1", "1.5", "[A.0]", "{a: 1}"};
+        boolean allRejected = true;
+        for (String v : notStrings) {
+            allRejected &= has(flagError(head + "expr: " + v + ", target: {reg: F, bit: 0}}\n"),
+                    "Flag load failed", "CARRY", "'expr' must be a string", "quote");
+        }
+        check("non-string expr (bool, number, list, map) rejected: names flag, says 'expr' must be a quoted string",
+                allRejected);
+        String blockFlag = yaml("block_flag.yaml", "flags:\n  - name: Z\n    expr: |\n      !A.0 & !A.1\n"
+                + "    target: {reg: F, bit: 0}\n");
+        Flags block = orNull(() -> FlagLoader.load(blockFlag, flagRegs()));
+        check("block scalar expr is a string and loads", block != null && block.has("Z"));
+        check("unquoted expr starting with '!' says to quote it",
+                has(flagError("flags:\n  - name: Z\n    expr: !A.0\n    target: {reg: F, bit: 0}\n"),
+                        "Flag load failed", "unknown YAML tag !A.0", "quote"));
     }
 
     private static void integerFormats() {
@@ -480,7 +579,6 @@ public class LoaderTest {
         check("merge key << fills register fields; an explicit key overrides the merged one",
                 merged != null && merged.read("A").equals(buf(0x05)) && merged.read("B").equals(buf(0x07)));
 
-        ControlUnit mergeCu = new ControlUnit();
         String mergeMc = yaml("merge_mc.yaml", "microcode:\n  0x01:\n    - &inc {type: IncReg, reg: A}\n"
                 + "    - {<<: *inc, reg: B}\n    - <<: *inc\n");
         Registers mr = new Registers();
@@ -488,17 +586,17 @@ public class LoaderTest {
         mr.addReg("A", 1);
         mr.addReg("B", 1);
         mr.appendToReg("IR", (byte) 0x01);
-        CPU mcpu = new CPU(new Memory(), mr, mergeCu, Endianness.LITTLE);
-        mcpu.start();
-        boolean mergeOk = thrown(() -> MicroCodeLoader.load(mergeMc, mergeCu)) == null
-                && thrown(() -> { for (int i = 0; i < 3; i++) mergeCu.step(mcpu, "IR"); }) == null;
+        ControlUnit mergeCu = orNull(() -> MicroCodeLoader.load(mergeMc, null, mr));
+        CPU mcpu = new CPU(new Memory(), mr, mergeCu != null ? mergeCu : new ControlUnit(), Endianness.LITTLE);
+        boolean mergeOk = mergeCu != null
+                && thrown(() -> { for (int i = 0; i < 3; i++) mcpu.step(); }) == null;
         check("merge key << in micro-op maps: IncReg A, IncReg B (override), IncReg A",
                 mergeOk && mcpu.reg.read("A").equals(buf(0x02)) && mcpu.reg.read("B").equals(buf(0x01)));
 
-        Flags aliased = new Flags();
         String aliasFlag = yaml("alias_flag.yaml", "t: &t {reg: F, bit: 3}\nflags:\n  - {name: CARRY, expr: \"1\", target: *t}\n");
+        Flags aliased = orNull(() -> FlagLoader.load(aliasFlag, flagRegs()));
         check("YAML alias reuses a flag target",
-                thrown(() -> FlagLoader.load(aliasFlag, aliased, flagRegs())) == null
+                aliased != null
                         && aliased.get("CARRY").getTargetReg().equals("F") && aliased.get("CARRY").getTargetBit() == 3);
     }
 
@@ -508,11 +606,11 @@ public class LoaderTest {
         // --- All loaders ---
         Map<String, Loader> loaders = new LinkedHashMap<>();
         loaders.put("RegisterLoader", new Loader("registers", "Register load failed: ",
-                p -> RegisterLoader.loadRegistersFromYaml(p, new Registers())));
+                p -> RegisterLoader.load(p)));
         loaders.put("MicroCodeLoader", new Loader("microcode", "Microcode load failed: ",
-                p -> MicroCodeLoader.load(p, new ControlUnit())));
+                p -> MicroCodeLoader.load(p)));
         loaders.put("FlagLoader", new Loader("flags", "Flag load failed: ",
-                p -> FlagLoader.load(p, new Flags(), new Registers())));
+                p -> FlagLoader.load(p, new Registers())));
 
         String list = yaml("top_list.yaml", "- name: A\n  size: 1\n");
         String scalar = yaml("top_scalar.yaml", "registers\n");

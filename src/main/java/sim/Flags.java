@@ -88,17 +88,20 @@ class FlagDefinition {
     public String getTargetReg() { return targetReg; }
     public int getTargetBit() { return targetBit; }
 
-    /** Check that every referenced register exists and every bit index fits. */
+    /**
+     * Check that every referenced register exists and every bit index fits its declared size
+     * (a register can grow at run time, but ClearIR shrinks it back to the declared size).
+     */
     public void validate(Registers regs) {
         List<BitRef> refs = new ArrayList<>();
         expr.collectRefs(refs);
         refs.add(new BitRef(targetReg, targetBit, false));
 
         for (BitRef ref : refs) {
-            if (!regs.getRegisterNames().contains(ref.reg)) {
+            if (!regs.has(ref.reg)) {
                 throw new RuntimeException("Flag " + name + ": register not found: " + ref.reg);
             }
-            long bits = regs.read(ref.reg).getSize() * 8L;   // long: size * 8 can't overflow
+            long bits = regs.getDeclaredSize(ref.reg) * 8L;   // long: size * 8 can't overflow
             if (ref.bit >= bits) {
                 throw new RuntimeException("Flag " + name + ": bit " + ref.bit
                         + " out of range for register " + ref.reg + " (" + bits + " bits)");
@@ -374,9 +377,10 @@ class FlagExprParser {
                 out.add(new Token(Kind.RPAREN, ")", i++));
             } else if (c == '.') {
                 out.add(new Token(Kind.DOT, ".", i++));
-            } else if (Character.isDigit(c)) {
+            } else if (isAsciiDigit(c)) {
+                // ASCII only, like YAML byte values: Integer.parseInt would also read other scripts' digits
                 int start = i;
-                while (i < s.length() && Character.isDigit(s.charAt(i))) i++;
+                while (i < s.length() && isAsciiDigit(s.charAt(i))) i++;
                 out.add(new Token(Kind.NUMBER, s.substring(start, i), start));
             } else if (Character.isLetter(c) || c == '_') {
                 int start = i;
@@ -388,5 +392,9 @@ class FlagExprParser {
         }
         out.add(new Token(Kind.EOF, "", s.length()));
         return out;
+    }
+
+    private static boolean isAsciiDigit(char c) {
+        return c >= '0' && c <= '9';
     }
 }

@@ -48,12 +48,9 @@ public class E2ETest {
 
     /** Load the fixtures (registers, flags, microcode, in that order) into a CPU with empty memory. */
     private static CPU load(Endianness e, int cellWidth) {
-        Registers regs = new Registers();
-        RegisterLoader.loadRegistersFromYaml(DIR + (e == BIG ? "registers_big.yaml" : "registers_little.yaml"), regs);
-        Flags flags = new Flags();
-        FlagLoader.load(DIR + "flags.yaml", flags, regs);
-        ControlUnit cu = new ControlUnit();
-        MicroCodeLoader.load(DIR + "microcode_cell" + cellWidth + ".yaml", cu, flags);
+        Registers regs = RegisterLoader.load(DIR + (e == BIG ? "registers_big.yaml" : "registers_little.yaml"));
+        Flags flags = FlagLoader.load(DIR + "flags.yaml", regs);
+        ControlUnit cu = MicroCodeLoader.load(DIR + "microcode_cell" + cellWidth + ".yaml", flags, regs);
         return new CPU(new Memory(), regs, cu, flags, e);
     }
 
@@ -319,19 +316,21 @@ public class E2ETest {
             CPU ran = handCpu(e, 1);
             outcome(ran::run);
             CPU cpu = handCpu(e, 1);
-            boolean pausedStepIgnored = true;
+            boolean pausedStepSame = true;
             cpu.start();
             for (int n = 1; cpu.isRunning() && n < 1000; n++) {
                 cpu.step();
                 if (n % 7 == 0 && cpu.isRunning()) {
                     cpu.stop();
-                    String paused = state(cpu);
+                    CPU twin = cpu.copy();
+                    twin.start();
+                    twin.step();
                     cpu.step();
-                    pausedStepIgnored &= state(cpu).equals(paused) && !cpu.isRunning() && !cpu.isHalted();
+                    pausedStepSame &= state(cpu).equals(state(twin)) && !cpu.isRunning();
                     cpu.start();
                 }
             }
-            check(e + ": step() while paused changes nothing", pausedStepIgnored);
+            check(e + ": step() while paused runs the same micro-op as a running step", pausedStepSame);
             check(e + ": pausing every 7 steps ends in the same state as run()", state(cpu).equals(state(ran)));
 
             String done = state(ran);
@@ -471,10 +470,8 @@ public class E2ETest {
 
     // --- A HALT-only machine whose instruction register is called INSTR ---
     private static CPU instrCpu() {
-        Registers regs = new Registers();
-        RegisterLoader.loadRegistersFromYaml(DIR + "registers_no_ir.yaml", regs);
-        ControlUnit cu = new ControlUnit();
-        MicroCodeLoader.load(DIR + "microcode_no_ir.yaml", cu);
+        Registers regs = RegisterLoader.load(DIR + "registers_no_ir.yaml");
+        ControlUnit cu = MicroCodeLoader.load(DIR + "microcode_no_ir.yaml", null, regs);
         Memory mem = new Memory();
         mem.write(buf(0x00), buf(0xFF));
         return new CPU(mem, regs, cu, LITTLE);
@@ -507,12 +504,9 @@ public class E2ETest {
     // --- The full ISA with its instruction register named INS (registers_ins.yaml, microcode_ins.yaml) ---
     /** INS machine with PC, A, B, F as in registers_<e>.yaml and PROGRAM in memory (1-byte cells). */
     private static CPU insCpu(Endianness e) {
-        Registers regs = new Registers();
-        RegisterLoader.loadRegistersFromYaml(DIR + "registers_ins.yaml", regs);
-        Flags flags = new Flags();
-        FlagLoader.load(DIR + "flags.yaml", flags, regs);
-        ControlUnit cu = new ControlUnit();
-        MicroCodeLoader.load(DIR + "microcode_ins.yaml", cu, flags);
+        Registers regs = RegisterLoader.load(DIR + "registers_ins.yaml");
+        Flags flags = FlagLoader.load(DIR + "flags.yaml", regs);
+        ControlUnit cu = MicroCodeLoader.load(DIR + "microcode_ins.yaml", flags, regs);
         CPU cpu = new CPU(new Memory(), regs, cu, flags, e);
         CPU fixture = load(e, 1);
         for (String r : List.of("PC", "A", "B", "F")) cpu.reg.write(r, fixture.reg.read(r));

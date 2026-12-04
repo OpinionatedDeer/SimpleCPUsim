@@ -207,6 +207,15 @@ public class YamlUtilTest {
         check("explicit !!int on a list is a YAML error, not a cast error",
                 hasAll(intList, "!!int must be a plain scalar") && !intList.contains("cannot be cast"));
 
+        // --- Unknown tags: an unquoted value starting with '!' (e.g. a negated flag expression) ---
+        String scalarTag = loadError("v: !A.0\n");
+        String listTag = loadError("v:\n  - 1\n  - !foo [1]\n");
+        check("unknown tag on a scalar or a list names the tag and line and says to quote values starting with '!'",
+                hasAll(scalarTag, "unknown YAML tag !A.0", "quote", "line 1")
+                        && hasAll(listTag, "unknown YAML tag !foo", "quote", "line 3"));
+        check("explicit standard tags still work: !!str 5 is a string", "5".equals(v("v: !!str 5\n")));
+        check("a quoted value starting with '!' is a string", "!A.0".equals(v("v: \"!A.0\"\n")));
+
         finish("YAMLUTIL");
     }
 }
