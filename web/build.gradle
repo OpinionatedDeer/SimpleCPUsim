@@ -38,7 +38,7 @@ tasks.register('parity') {
         def dir = outDir.get().asFile
         dir.mkdirs()
         def jvm = new File(dir, 'jvm.txt'), js = new File(dir, 'js.txt')
-        def examples = rootProject.file('examples').absolutePath
+        def examples = rootProject.file('config/tutorial').absolutePath
         jvm.withOutputStream { os ->
             project.javaexec {
                 classpath = sourceSets.test.runtimeClasspath
@@ -66,13 +66,13 @@ tasks.register('parity') {
     }
 }
 
-// The deployable static site: page + TeaVM module + examples, in build/site
+// The deployable static site: page + TeaVM module + config/, in build/site
 tasks.register('site', Sync) {
     description = 'Assemble the static web UI in build/site'
     group = 'build'
     dependsOn 'generateJavaScript'
     from('site')
     from(layout.buildDirectory.file('generated/teavm/js/sim.js'))
-    from(rootProject.file('examples')) { into 'examples' }
+    from(rootProject.file('config')) { into 'config' }
     into layout.buildDirectory.dir('site')
 }

@@ -10,7 +10,7 @@ import static sim.Check.*;
 public class WebSessionTest {
 
     private static String example(String file) throws IOException {
-        return Files.readString(Path.of("examples", file));
+        return Files.readString(Path.of("config", "tutorial", file));
     }
 
     private static boolean has(String s, String... parts) {

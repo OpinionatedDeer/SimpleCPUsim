@@ -107,7 +107,7 @@ memory: [...]               # optional
 ```
 Unknown top-level keys are rejected here (with a typo hint), unlike the single-section loaders.
 Every memory address must be as wide as each `FetchNext` `pc` register. Errors keep each loader's prefix;
-cross-section and YAML syntax errors read `Machine load failed: ...`. Working examples: `examples/`.
+cross-section and YAML syntax errors read `Machine load failed: ...`. Working examples: `config/tutorial/`.
 
 Every loader also has `loadText(yaml, ...)`, taking YAML text instead of a path (same checks and messages).
 

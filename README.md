@@ -40,7 +40,7 @@ Java version (`make parity` checks that).
 
 Run it locally: `make serve`, then open http://127.0.0.1:8000.
 
-A machine is one YAML document (`cpu`, `registers`, `flags`, `microcode`, `memory`); see `examples/` and
+A machine is one YAML document (`cpu`, `registers`, `flags`, `microcode`, `memory`); see `config/tutorial/` and
 `docs/yaml-format.md`.
 
 ---
@@ -125,7 +125,7 @@ CPU cpu = new CPU(memory, regs, cu, flags, Endianness.BIG);
 ```
 
 Or load a whole machine from one document: `CPU cpu = MachineLoader.load("machine.yaml");`
-(see `examples/`).
+(see `config/tutorial/`).
 
 Registers must be loaded first. `FlagLoader` validates every register and bit index against the register's
 declared size. `MicroCodeLoader` rejects undefined flag names and unknown register names; pass `null` for

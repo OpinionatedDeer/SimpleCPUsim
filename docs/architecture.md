@@ -45,7 +45,7 @@
   to an ES module, `web/build/generated/teavm/js/sim.js`. `WebMain`'s `@JSExport` methods delegate to one
   `WebSession`; structured results are JSON strings, so the page needs no Java objects.
 - `web/site/` is the static page (`index.html`, `style.css`, `app.js`; no build step). `./gradlew :web:site`
-  copies it, `sim.js` and `examples/` into `web/build/site`, which the Pages workflow publishes.
+  copies it, `sim.js` and `config/` into `web/build/site`, which the Pages workflow publishes.
 - The page calls `step(n)` from buttons and a `requestAnimationFrame` timer; it never calls `CPU.run()`.
 - TeaVM supports a subset of the JDK and renames classes: avoid reflection and `getClass().getSimpleName()`
   in code the web build reaches. HashMap iteration order may differ from the JVM, so anything shown in order

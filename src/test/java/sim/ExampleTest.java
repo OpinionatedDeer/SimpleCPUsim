@@ -12,10 +12,10 @@ import java.util.stream.Stream;
 
 import static sim.Check.*;
 
-/** Every machine in examples/ (shown in the web UI) loads and ends in its documented state. */
+/** Every machine in config/tutorial/ (shown in the web UI) loads and ends in its documented state. */
 public class ExampleTest {
 
-    private static final Path DIR = Path.of("examples");
+    private static final Path DIR = Path.of("config", "tutorial");
 
     private static CPU run(String file) {
         CPU cpu = MachineLoader.load(DIR.resolve(file).toString());

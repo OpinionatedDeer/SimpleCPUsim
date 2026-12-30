@@ -29,6 +29,6 @@
 | `FlagTest` | parser semantics/errors/columns, ~4000 random expressions vs a left-to-right reference, prev semantics, validation, endianness, full CPU run, copy |
 | `LoaderTest` | register/microcode/flag YAML error cases with context, byte range checks, op dispatch, YAML 1.1 and duplicate-key pitfalls |
 | `MachineLoaderTest` | `memory` blocks (consecutive endian-aware addresses, wrap, overlap, errors), whole-machine load: `cpu` section, defaults, optional sections, IR and address-width checks, error prefixes |
-| `ExampleTest` | every `examples/*.yaml` runs to its documented final state; `index.json` lists them all |
+| `ExampleTest` | every `config/tutorial/*.yaml` runs to its documented final state; `index.json` lists them all |
 | `WebSessionTest` | web session: load errors with YAML line, step/stepList/undo/reset, faults and undoing them, history cap, state JSON, memory order |
 | `E2ETest` | 16-bit ISA from YAML (3-byte opcodes, Z/C/S/P flags) BIG and LITTLE, 1- and 2-byte cells, crossing 00FF->0100, random programs vs a reference interpreter, undo replay |

@@ -5,7 +5,7 @@ Guidance for AI coding agents working in this repo. Longer notes live in `docs/`
 ## Project
 Configurable microcoded CPU simulator in Java 21 (Gradle, SnakeYAML), with a web UI.
 A CPU is defined entirely by YAML: registers, microcode (opcode -> micro-op list), flags and memory,
-usually as one machine document (`MachineLoader`; examples in `examples/`).
+usually as one machine document (`MachineLoader`; examples in `config/`).
 Single package `sim` under `src/main/java/sim/`. The web UI is the `web/` subproject: TeaVM compiles the
 core to JS, `web/site/` is a static page, deployed to GitHub Pages by `.github/workflows/pages.yml`.
 
@@ -25,8 +25,8 @@ core to JS, `web/site/` is a static page, deployed to GitHub Pages by `.github/w
 - New test class: add a `runXTest` task in `build.gradle` and a target in `Makefile`.
 - YAML fixtures: `src/test/resources/<TestName>/`. Loader error cases use temp files (`LoaderTest`).
 - Test paths are relative to the repo root.
-- `examples/*.yaml` are shown in the UI and checked by `ExampleTest` (final state of each); list new ones in
-  `examples/index.json`. Change web-facing behaviour -> run `make parity`.
+- `config/tutorial/*.yaml` are shown in the UI and checked by `ExampleTest` (final state of each); list new ones in
+  `config/tutorial/index.json`. Change web-facing behaviour -> run `make parity`.
 
 ## Code conventions
 - Micro-ops: package-private classes in `MicroOp.java`; register new types in the `switch` in
@@ -70,6 +70,5 @@ core to JS, `web/site/` is a static page, deployed to GitHub Pages by `.github/w
   duplicate keys are rejected. Load every file through it.
 
 ## Out of scope for now
-- `config/` (8085 example) is stale and uses micro-ops that don't exist. Don't fix unless asked.
 - The old JavaFX UI (`CpuSimulatorUI`) is gone (git history); the web UI replaced it. UI notes and limits are
   in `docs/known-issues.md`.

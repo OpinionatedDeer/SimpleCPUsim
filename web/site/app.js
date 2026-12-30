@@ -450,8 +450,8 @@ function keepVisible(container, i) {
 
 async function loadExamples() {
   try {
-    const files = await (await fetch('examples/index.json')).json();
-    const texts = await Promise.all(files.map(f => fetch(`examples/${f}`).then(r => r.text())));
+    const files = await (await fetch('config/tutorial/index.json')).json();
+    const texts = await Promise.all(files.map(f => fetch(`config/tutorial/${f}`).then(r => r.text())));
     els.examples.innerHTML = '<option value="">Choose an example…</option>';
     files.forEach((f, i) => {
       exampleTexts.set(f, texts[i]);
