@@ -305,14 +305,15 @@ select {
   padding: 14px 16px 10px;
 }
 .bank h3 { color: var(--plum-muted); }
-.regs { display: grid; grid-template-columns: minmax(48px, max-content) minmax(0, 1fr) max-content; column-gap: 20px; }
+/* Registers flow into as many columns as fit; each row is name | lamps | value */
+.regs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); column-gap: 32px; }
 .reg {
-  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: subgrid;
+  grid-template-columns: 56px minmax(0, 1fr) max-content;
+  column-gap: 14px;
   row-gap: 4px;
   align-items: center;
-  padding: 8px 0;
+  padding: 7px 0;
   border-top: 1px solid var(--plum-rule);
 }
 .reg-name { font-weight: 700; font-variation-settings: "wdth" 75; font-size: 16px; }
@@ -331,10 +332,9 @@ select {
 .reg-val { text-align: right; font-family: var(--mono); font-variation-settings: "wdth" 85; }
 .reg-hex { font-size: 15px; font-weight: 600; }
 .reg-hex.changed { color: var(--lamp); }
-.reg-dec, .reg-raw { display: block; color: var(--plum-muted); font-size: 11.5px; }
+.reg-dec, .reg-raw { display: block; color: var(--plum-muted); font-size: 11.5px; white-space: nowrap; }
 .empty-reg { color: var(--plum-muted); font-style: italic; }
 @media (max-width: 600px) {
-  .regs { grid-template-columns: 1fr; }
   .reg { grid-template-columns: 1fr auto; column-gap: 16px; }
   .lamps { grid-column: 1 / -1; grid-row: 2; }
 }
@@ -381,3 +381,88 @@ select {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* ---------- editor tabs ---------- */
+.tabs { display: flex; gap: 0; border-bottom: 1px solid var(--rule); }
+.tabs [role="tab"] {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  padding: 6px 14px 5px;
+  margin-bottom: -1px;
+  color: var(--muted);
+  font-size: 16px;
+  font-variation-settings: "wdth" 80;
+  font-weight: 700;
+}
+.tabs [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.tabs [role="tab"]:hover:not([aria-selected="true"]) { color: var(--ink); }
+.pane { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; }
+.pane[hidden] { display: none; }
+.pane-note { color: var(--muted); font-size: 14px; margin-right: auto; }
+
+/* ---------- front panel additions ---------- */
+.bank-head { display: flex; align-items: baseline; gap: 12px; }
+.bank-head h3 { margin-right: auto; }
+.bank-note { font-weight: 400; font-size: 12.5px; color: var(--plum-muted); margin-left: 6px; }
+.bank-toggle {
+  min-height: 26px;
+  padding: 2px 10px;
+  font-size: 13px;
+  background: transparent;
+  color: var(--plum-ink);
+  border-color: var(--plum-rule);
+}
+.bank-toggle:hover:not(:disabled) { border-color: var(--plum-muted); }
+/* Internal registers: the same panel, a step down. Their lamps glow less, so the programmer's
+   registers stay the ones that catch the eye. */
+.internal { margin-top: 10px; padding-top: 10px; border-top: 2px solid var(--plum-rule); }
+.internal .reg-name { font-size: 14px; color: var(--plum-muted); }
+.internal .lamp { width: 10px; height: 10px; }
+.internal .lamp.on { background: color-mix(in srgb, var(--lamp) 70%, var(--plum)); box-shadow: none; }
+.internal .reg-hex { font-size: 13.5px; font-weight: 500; }
+.internal .reg-hex.changed { color: var(--lamp); }
+
+/* Named bits (flags): a letter under each lamp */
+.byte.named { gap: 6px; }
+.bitcell { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; width: 14px; }
+.bitname { font-family: var(--mono); font-size: 9.5px; line-height: 1; color: var(--plum-muted); min-height: 9.5px; font-variation-settings: "wdth" 75; }
+
+/* ---------- program listing ---------- */
+.listing { max-height: 420px; }
+.listing .tbl td { border-top: 0; padding-top: 1px; padding-bottom: 1px; white-space: pre; }
+.listing .addr { position: relative; padding-left: 16px; color: var(--muted); }
+.listing .bytes { color: var(--muted); }
+.listing .src { width: 100%; }
+.listing tr.here td { background: var(--mark); color: var(--mark-ink); }
+.listing tr.here.next td { background: transparent; color: var(--ink); box-shadow: inset 0 -1px 0 var(--lamp), inset 0 1px 0 var(--lamp); }
+.pc-lamp {
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: var(--lamp);
+  box-shadow: 0 0 5px var(--lamp-glow);
+}
+.listing tr.here.next .pc-lamp { background: transparent; box-shadow: inset 0 0 0 2px var(--lamp); }
+
+/* ---------- memory spaces ---------- */
+.space { display: grid; gap: 4px; }
+.space + .space { margin-top: 12px; }
+.space h4 { margin: 0; font-size: 14px; font-weight: 600; font-variation-settings: "wdth" 85; }
+.space-count { color: var(--muted); font-weight: 400; font-size: 13px; }
+.mem-scroll { max-height: 280px; }
+.tbl tr.written td:last-child { box-shadow: inset 3px 0 0 var(--lamp); }
+
+/* ---------- now running / microcode ---------- */
+.now-what, .mc-what { font-family: var(--mono); font-size: 12.5px; color: var(--accent); }
+.mc-what { display: block; font-size: 11.5px; }
+#flags { max-height: 300px; }
+#microcode { max-height: 420px; }
+.mc-key { width: 11em; }
+.h-note { font-weight: 400; font-size: 12.5px; color: var(--muted); margin-left: 6px; }
+[hidden] { display: none !important; }

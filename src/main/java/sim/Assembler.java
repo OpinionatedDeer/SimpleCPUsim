@@ -514,7 +514,8 @@ public final class Assembler {
         this.reserved = res;
         for (Rule r : rules) {
             if (!r.pattern.isEmpty()) {
-                byMnemonic.computeIfAbsent(r.pattern.get(0).upper(), k -> new ArrayList<>()).add(r.source);
+                String form = r.source.contains("=>") ? r.source.substring(0, r.source.indexOf("=>")).trim() : r.source;
+                byMnemonic.computeIfAbsent(r.pattern.get(0).upper(), k -> new ArrayList<>()).add(form);
             }
         }
     }

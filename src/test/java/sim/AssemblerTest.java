@@ -113,7 +113,7 @@ public class AssemblerTest {
 
         // Errors
         check("unknown mnemonic", has(asmError("FOO A"), "unknown instruction 'FOO'"));
-        check("bad operands list forms", has(asmError("MOV A,Q"), "operands don't match any form of MOV", "MOV {d:r},{s:r}"));
+        check("bad operands list forms", has(asmError("MOV A,Q"), "operands don't match any form of MOV: MOV {d:r},{s:r}") && !asmError("MOV A,Q").contains("=>"));
         check("error carries the line", errLine("NOP2\n") == 1 && errLine("HLT\nHLT\nMOV A,\n") == 3);
         check("undefined symbol", has(asmError("JMP NOWHERE"), "undefined symbol 'NOWHERE'"));
         check("duplicate label", has(asmError("A1: HLT\nA1: HLT"), "defined twice"));
