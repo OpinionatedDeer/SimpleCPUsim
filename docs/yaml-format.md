@@ -21,6 +21,12 @@ registers:
   - name: A
     size: 2
     init: [0x01, 0x00]   # optional, raw storage order, length must equal size
+  - name: TMP
+    size: 1
+    hidden: true         # optional: internal, not part of the programmer's model (shown dimmed in the UI)
+  - name: F
+    size: 1
+    bits: {7: S, 6: Z, 0: CY}   # optional, display only: names of single bits
 ```
 
 ## flags.yaml (optional; load after registers)
@@ -75,6 +81,21 @@ microcode:
 | `AndReg`, `OrReg`, `XorReg` | `r1`, `r2` (result in r1) |
 | `Flag` | `name` |
 | `End` | — |
+| `Store` | `addr`, `src` |
+| `Load` | `addr`, `dst` |
+| `Copy` | `dst`, `src`, optional `dstAt`, `srcAt`, `bytes` |
+| `Set` | `reg`, `value` (a byte or a list; `[]` empties a size-0 register) |
+| `Append` | `reg`, `src` |
+| `Add`, `Sub` | `r1`, `r2`, optional `cin: REG.BIT` (carry / borrow in) |
+| `Shl`, `Shr` | `reg` |
+
+Flags of the data ops are flag definitions over `prev` and the result, e.g. the carry out of `Add A, B`
+is `prev.A.7 & prev.B.7 | (prev.A.7 | prev.B.7) & !A.7` (also right with a carry in), written with
+parentheses since `&` and `|` have no precedence.
+
+An **instruction boundary** is a point where the next step starts a micro-op list with an empty IR. The web
+UI's "Step instruction" runs to the next one. Microcode can move to another list without passing a boundary
+by setting IR to a non-empty key (`Set IR [0xF0]`, optionally `Append IR, X` to branch on X).
 
 `MicroCodeLoader.load(path, flags, registers)` validates flag and register names at load time
 (`null` skips that check).
@@ -100,13 +121,19 @@ description: ...            # optional
 cpu:                        # optional
   endianness: BIG           # BIG (default) or LITTLE, any case
   ir: IR                    # instruction register (default IR); must be declared
+  pc: PC                    # optional, display: the register holding the current instruction's address
+  spaces: {2: Memory, 1: I/O ports}   # optional: address widths (bytes) and their names
 registers: [...]            # required
 flags: [...]                # optional
 microcode: {...}            # required
 memory: [...]               # optional
+assembler: {...}            # optional, see below
 ```
 Unknown top-level keys are rejected here (with a typo hint), unlike the single-section loaders.
-Every memory address must be as wide as each `FetchNext` `pc` register. Errors keep each loader's prefix;
+Without `spaces`, every memory address must be as wide as each register a `FetchNext`, `Load` or `Store` takes
+its address from. With `spaces`, each such register and each address must have one of the declared widths: memory
+matches addresses by exact bytes, so each width is a separate address space (e.g. 1-byte I/O ports next to 2-byte
+memory). Errors keep each loader's prefix;
 cross-section and YAML syntax errors read `Machine load failed: ...`. Working examples: `config/tutorial/`.
 
 Every loader also has `loadText(yaml, ...)`, taking YAML text instead of a path (same checks and messages).

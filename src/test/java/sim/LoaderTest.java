@@ -411,7 +411,7 @@ public class LoaderTest {
                 has(regError("registers:\n  - nmae: A\n    size: 1\n"), "register #1: unknown key 'nmae' (did you mean 'name'?)"));
         check("unrelated register key lists the allowed keys",
                 has(regError("registers:\n  - {name: A, size: 1, colour: red}\n"),
-                        "register A: unknown key 'colour' (allowed: name, size, init)"));
+                        "register A: unknown key 'colour' (allowed: name, size, init, hidden, bits)"));
         check("non-string key is unknown too",
                 has(regError("registers:\n  - {name: A, size: 1, 1: x}\n"), "register A: unknown key '1'"));
         check("case typo 'Size' suggests 'size'",

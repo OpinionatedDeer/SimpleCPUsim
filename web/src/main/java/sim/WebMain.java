@@ -32,6 +32,12 @@ public class WebMain {
         return SESSION.stepList();
     }
 
+    /** Run to the next instruction boundary (see WebSession.stepInstruction); returns how many ran. */
+    @JSExport
+    public static int stepInstruction() {
+        return SESSION.stepInstruction();
+    }
+
     @JSExport
     public static boolean undo() {
         return SESSION.undo();

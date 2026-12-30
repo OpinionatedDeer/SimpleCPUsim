@@ -147,6 +147,13 @@ significant. Register `init` values and memory addresses are written in storage 
 | `AndReg` / `OrReg` / `XorReg` | `r1`, `r2` | `r1 = r1 op r2` (same size required) |
 | `Flag` | `name` | evaluate a flag definition |
 | `End` | | halt the CPU |
+| `Store` | `addr`, `src` | memory[addr] = src (the cell is src's bytes) |
+| `Load` | `addr`, `dst` | dst = memory[addr]; the cell must be as wide as dst |
+| `Copy` | `dst`, `src`, optional `dstAt`, `srcAt`, `bytes` | copy bytes in storage order; without offsets the sizes must match. With offsets, `bytes` (default: the rest of src) bytes go from src[srcAt] to dst[dstAt], e.g. H and L into a 2-byte address register |
+| `Set` | `reg`, `value` | reg = a constant (a byte or a list of bytes, length = declared size; a `size: 0` register such as IR takes any length) |
+| `Append` | `reg`, `src` | append src's bytes to reg, e.g. `Set IR` then `Append IR` to dispatch on a value |
+| `Add` / `Sub` | `r1`, `r2`, optional `cin` | r1 = r1 + r2 (+ cin) / r1 - r2 (- cin), unsigned, wrapping, same sizes; `cin` is a bit, `F.0` |
+| `Shl` / `Shr` | `reg` | shift by one bit, shifting in 0 |
 
 Execution notes:
 

@@ -1,7 +1,7 @@
 .PHONY: all test clean test-all parity site serve \
         runBufferTest runMemoryTest runRegistersTest runYamlTest \
         runMicroOpTest runControlUnitTest runCPUTest runFlagTest runLoaderTest \
-        runYamlUtilTest runE2ETest runMachineLoaderTest runExampleTest runWebSessionTest
+        runYamlUtilTest runE2ETest runMachineLoaderTest runExampleTest runWebSessionTest runDataOpTest
 
 GRADLE := ./gradlew
 
@@ -58,6 +58,9 @@ runExampleTest:
 
 runWebSessionTest:
 	$(GRADLE) runWebSessionTest
+
+runDataOpTest:
+	$(GRADLE) runDataOpTest
 
 # Same web API trace on the JVM and from the TeaVM build (needs node)
 parity:

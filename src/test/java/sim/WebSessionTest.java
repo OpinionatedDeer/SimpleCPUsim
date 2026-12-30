@@ -40,7 +40,7 @@ public class WebSessionTest {
         String st = s.state();
         check("state has name, endianness, registers with bytes and prev, flags, memory, microcode",
                 has(st, "\"name\":\"Counter\"", "\"endianness\":\"BIG\"", "\"ir\":\"IR\"",
-                        "{\"name\":\"A\",\"declared\":1,\"bytes\":[254],\"prev\":[254]}",
+                        "{\"name\":\"A\",\"declared\":1,\"bytes\":[254],\"prev\":[254],\"hidden\":false}",
                         "{\"name\":\"Z\",\"expr\":\"!(A.0", "\"reg\":\"F\",\"bit\":6,\"value\":false}",
                         "[[0],[1]]", "{\"key\":[],\"ops\":[\"FetchNext pc=PC ir=IR\"]}",
                         "\"halted\":false", "\"fault\":null", "\"current\":null", "\"steps\":\"0\"", "\"undo\":0",

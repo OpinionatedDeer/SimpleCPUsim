@@ -33,6 +33,8 @@ public class WebSession {
     private CPU cpu;
     private CPU initial;          // as loaded, for reset()
     private String name, description;
+    private String pcReg;                       // cpu.pc, or null
+    private Map<Integer, String> spaces;        // cpu.spaces, or null
     private String faultKind, faultMessage;
     private final Deque<Snapshot> history = new ArrayDeque<>();
 
@@ -54,6 +56,12 @@ public class WebSession {
         Map<?, ?> top = (Map<?, ?>) YamlUtil.parseText(yamlText);
         name = top.get("name") instanceof String s ? s : null;
         description = top.get("description") instanceof String s ? s : null;
+        pcReg = null;
+        spaces = null;
+        if (top.get("cpu") instanceof Map<?, ?> c) {
+            pcReg = c.get("pc") instanceof String p ? p : null;
+            if (c.containsKey("spaces")) spaces = MachineLoader.parseSpaces(c.get("spaces"));
+        }
         initial = loaded;
         cpu = loaded.copy();
         faultKind = faultMessage = null;
@@ -93,6 +101,31 @@ public class WebSession {
             if (cpu.cu.getCurrentOps() == null || ran >= HISTORY_LIMIT) break;
         }
         return ran;
+    }
+
+    /** Most micro-ops stepInstruction runs before giving up (a runaway loop in microcode). */
+    static final int INSTRUCTION_LIMIT = 1_000_000;
+
+    /**
+     * Run to the next instruction boundary: a point where the next step starts a micro-op list with an
+     * empty instruction register (the fetch of a new instruction). Stops early at a halt or fault, or after
+     * INSTRUCTION_LIMIT micro-ops. Returns how many ran.
+     */
+    public int stepInstruction() {
+        int ran = 0;
+        while (cpu != null && !cpu.isHalted() && ran < INSTRUCTION_LIMIT) {
+            stepOne();
+            ran++;
+            if (atBoundary()) break;
+        }
+        return ran;
+    }
+
+    /** True between lists with an empty IR: the next step begins a new instruction. */
+    boolean atBoundary() {
+        if (cpu == null || cpu.cu.getCurrentOps() != null) return false;
+        String ir = cpu.getInstructionRegister();
+        return cpu.reg.has(ir) && cpu.reg.read(ir).getSize() == 0;
     }
 
     private void stepOne() {
@@ -141,6 +174,18 @@ public class WebSession {
         j.key("cuState").str(cpu.cu.getState().name());
         j.key("steps").str(cpu.getIteration().toString());
         j.key("undo").num(history.size());
+        j.key("pc").str(pcReg);
+        j.key("atBoundary").bool(atBoundary());
+        j.key("spaces");
+        if (spaces == null) {
+            j.nul();
+        } else {
+            j.beginArray();
+            for (Map.Entry<Integer, String> e : spaces.entrySet()) {
+                j.beginObject().key("width").num(e.getKey()).key("name").str(e.getValue()).endObject();
+            }
+            j.endArray();
+        }
 
         j.key("fault");
         if (faultKind == null) {
@@ -167,7 +212,17 @@ public class WebSession {
         Registers prev = cpu.getPrevRegisters();
         for (String r : cpu.reg.getRegisterNames()) {
             j.beginObject().key("name").str(r).key("declared").num(cpu.reg.getDeclaredSize(r))
-                    .key("bytes").bytes(cpu.reg.read(r)).key("prev").bytes(prev.read(r)).endObject();
+                    .key("bytes").bytes(cpu.reg.read(r)).key("prev").bytes(prev.read(r))
+                    .key("hidden").bool(cpu.reg.isHidden(r));
+            Map<Integer, String> bits = cpu.reg.getBitNames(r);
+            if (!bits.isEmpty()) {
+                j.key("bits").beginArray();
+                for (Map.Entry<Integer, String> b : bits.entrySet()) {
+                    j.beginObject().key("bit").num(b.getKey()).key("name").str(b.getValue()).endObject();
+                }
+                j.endArray();
+            }
+            j.endObject();
         }
         j.endArray();
 
