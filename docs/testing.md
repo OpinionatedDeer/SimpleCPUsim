@@ -30,5 +30,10 @@
 | `LoaderTest` | register/microcode/flag YAML error cases with context, byte range checks, op dispatch, YAML 1.1 and duplicate-key pitfalls |
 | `MachineLoaderTest` | `memory` blocks (consecutive endian-aware addresses, wrap, overlap, errors), whole-machine load: `cpu` section, defaults, optional sections, IR and address-width checks, error prefixes |
 | `ExampleTest` | every `config/tutorial/*.yaml` runs to its documented final state; `index.json` lists them all |
+| `DataOpTest` | Store/Load/Copy/Set/Append/Add/Sub/Shl/Shr, their loader checks, hidden registers and bit names, `cpu.spaces`/`cpu.pc`, stepInstruction and instrAt |
+| `AssemblerTest` | the rule-driven assembler: classes, alternatives with tails and prefixes, number forms, directives, label passes and short/long relaxation, errors, assembling into a session |
+| `Ref8085Test` | the 8085 reference emulator alone, on worked examples from Intel's manual |
+| `Diff8085Test` | `config/8085/machine.yaml` vs the reference: every opcode from random states, long random streams, assembler encodings |
+| `ProgramTest` | every program in `config/index.json` assembles, halts and meets its `;!` expectations |
 | `WebSessionTest` | web session: load errors with YAML line, step/stepList/undo/reset, faults and undoing them, history cap, state JSON, memory order |
 | `E2ETest` | 16-bit ISA from YAML (3-byte opcodes, Z/C/S/P flags) BIG and LITTLE, 1- and 2-byte cells, crossing 00FF->0100, random programs vs a reference interpreter, undo replay |

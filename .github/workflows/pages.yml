@@ -34,8 +34,8 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Test, check JVM/browser parity, build the site
-        run: ./gradlew runTest :web:parity :web:site
+      - name: Test, check generated machines and JVM/browser parity, build the site
+        run: ./gradlew runTest checkGenerated :web:parity :web:site
 
       - uses: actions/configure-pages@v6
 

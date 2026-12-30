@@ -33,15 +33,19 @@ It does not implement any fix cpu. Instead, it provides a deterministic executio
 
 Try it in the browser: https://opinionateddeer.github.io/SimpleCPUsim/
 
-Pick an example or write your own machine in the editor, load it, and step through it one micro-op at a
-time: registers are shown as lamp rows, with flags, memory (PC marked), the micro-op list in progress, undo
-and reset. The simulator is this Java code compiled to JavaScript with TeaVM, so it behaves exactly like the
-Java version (`make parity` checks that).
+The page opens on an **Intel 8085** example program. Edit the assembly and press Assemble, then step through
+it one instruction or one micro-op at a time: the front panel shows the programmer's registers and, a row
+below, the internal ones the microcode uses (W, Z, TMP, MAR, ...); the listing marks the instruction running;
+memory is grouped into its address spaces (memory and I/O ports); undo and reset work at micro-op level.
+The 8085 itself is only YAML (`config/8085/machine.yaml`: registers, flag formulas, microcode for all 246
+documented opcodes, assembler rules), checked against an independent emulator. The tutorial machines in
+`config/tutorial/` are small made-up CPUs. The simulator is this Java code compiled to JavaScript with
+TeaVM, so it behaves exactly like the Java version (`make parity` checks that).
 
 Run it locally: `make serve`, then open http://127.0.0.1:8000.
 
-A machine is one YAML document (`cpu`, `registers`, `flags`, `microcode`, `memory`); see `config/tutorial/` and
-`docs/yaml-format.md`.
+A machine is one YAML document (`cpu`, `registers`, `flags`, `microcode`, `memory`, `assembler`); see
+`config/`, `docs/yaml-format.md` and `docs/cpu/8085.md`. The examples are listed in `config/index.json`.
 
 ---
 

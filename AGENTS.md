@@ -16,6 +16,8 @@ core to JS, `web/site/` is a static page, deployed to GitHub Pages by `.github/w
 - One test: `./gradlew runFlagTest` / `make runFlagTest` (each test has a `runXTest` task)
 - Web: `make site` (build into `web/build/site`), `make serve` (build and serve on http://127.0.0.1:8000),
   `make parity` (JVM vs TeaVM trace diff; needs `node`)
+- Generated CPUs: `make gen` rewrites `config/<cpu>/machine.yaml` from `tools/gen/gen<cpu>.py` (Python 3,
+  stdlib only); `make checkGenerated` fails if the committed YAML is stale. Never hand-edit a generated file.
 
 ## Tests
 - No JUnit. Each test is a class with `main`, using `sim.Check` (`check`, `knownBug`, `throwsOn`, `errorOf`,
@@ -25,8 +27,13 @@ core to JS, `web/site/` is a static page, deployed to GitHub Pages by `.github/w
 - New test class: add a `runXTest` task in `build.gradle` and a target in `Makefile`.
 - YAML fixtures: `src/test/resources/<TestName>/`. Loader error cases use temp files (`LoaderTest`).
 - Test paths are relative to the repo root.
-- `config/tutorial/*.yaml` are shown in the UI and checked by `ExampleTest` (final state of each); list new ones in
-  `config/tutorial/index.json`. Change web-facing behaviour -> run `make parity`.
+- `config/index.json` is the UI's catalog: groups with a `machine` and `programs` (.asm), or tutorial `machines`.
+  `ProgramTest` runs every program and checks its `;!` lines (`A=3DH`, `[2000H]=3CH`, `[02H]@1=05H`, `halted`);
+  `config/tutorial/*.yaml` are also checked by `ExampleTest` (listed in `config/tutorial/index.json`).
+  Change web-facing behaviour -> run `make parity`.
+- Real CPUs: `sim.ref.*` in the test tree are independent reference emulators (the only CPU-specific Java);
+  `Diff<cpu>Test` compares the YAML machine with them. Project rules where the manuals leave a choice are in
+  `docs/cpu/<cpu>.md`, and both sides follow them.
 
 ## Code conventions
 - Micro-ops: package-private classes in `MicroOp.java`; register new types in the `switch` in
