@@ -54,6 +54,12 @@ public class WebMain {
         SESSION.reset();
     }
 
+    /** Microcode, flag definitions and fetch registers of the loaded machine (see WebSession.info). */
+    @JSExport
+    public static String info() {
+        return SESSION.info();
+    }
+
     /** The whole visible state as JSON (see WebSession.state). */
     @JSExport
     public static String state() {

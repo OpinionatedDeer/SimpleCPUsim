@@ -221,7 +221,9 @@ public class DataOpTest {
         check("state: A = 2", st.contains("\"name\":\"A\",\"declared\":1,\"bytes\":[2]"));
         check("state: pc and hidden", st.contains("\"pc\":\"PC\"") && st.contains("\"name\":\"T\",\"declared\":2,\"bytes\":[0,0],\"prev\":[0,0],\"hidden\":true"));
         check("state: bit names", st.contains("\"bits\":[{\"bit\":0,\"name\":\"CY\"},{\"bit\":6,\"name\":\"Z\"}]"));
+        check("instrAt: PC where the instruction started", st.contains("\"instrAt\":[0,0]"));
         check("stepInstruction again", s.stepInstruction() == 5);
+        check("instrAt follows", s.state().contains("\"instrAt\":[0,1]"));
         check("stepInstruction stops at the halt", s.stepInstruction() == 2 && s.state().contains("\"halted\":true"));
         check("undo steps back one micro-op", s.undo() && s.state().contains("\"halted\":false"));
 

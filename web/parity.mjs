@@ -1,17 +1,19 @@
 // Prints the same trace as web/src/test/java/sim/WebTrace.java, from the TeaVM build.
-// Usage: node web/parity.mjs <sim.js> <examples dir>
+// Usage: node web/parity.mjs <sim.js> <config dir>
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 const [simPath, dir] = process.argv.slice(2);
 const sim = await import(pathToFileURL(resolve(simPath)).href);
-const files = JSON.parse(readFileSync(resolve(dir, 'index.json'), 'utf8'));
+const index = JSON.parse(readFileSync(resolve(dir, 'index.json'), 'utf8'));
+const read = f => readFileSync(resolve(dir, f), 'utf8');
 
 let out = '';
 function trace(label, text) {
   out += `== ${label}\n`;
   out += `load ${sim.load(text)}\n`;
+  out += sim.info() + '\n';
   sim.reset();
   out += sim.state() + '\n';
   for (let i = 0; i < 300; i++) {
@@ -31,13 +33,29 @@ function trace(label, text) {
   out += `undone ${undone} ${sim.state()}\n`;
 }
 
-for (const f of files) {
-  const text = readFileSync(resolve(dir, f), 'utf8');
+const machines = index.groups.flatMap(g => g.machines || []);
+const programs = index.groups.flatMap(g => (g.programs || []).map(p => [g.machine, p.file]));
+for (const f of machines) {
+  const text = read(f);
   const lines = text.split('\n');
   trace(f, text);
   for (let part = 1; part <= 2; part++) {
     const n = Math.floor(lines.length * part / 3);
     trace(`${f} cut ${part}/3`, lines.slice(0, n).join('\n') + '\n');
   }
+}
+for (const [machine, file] of programs) {
+  out += `== ${file}\n`;
+  out += `load ${sim.load(read(machine))}\n`;
+  out += sim.info() + '\n';
+  out += `assemble ${sim.assemble(read(file))}\n`;
+  out += sim.state() + '\n';
+  for (let i = 0; i < 150; i++) {
+    const ran = sim.stepInstruction();
+    if (ran === 0) break;
+    out += `${ran} ${sim.state()}\n`;
+  }
+  for (let i = 0; i < 40 && sim.undo(); i++) { /* undo */ }
+  out += `undo ${sim.state()}\n`;
 }
 process.stdout.write(out);

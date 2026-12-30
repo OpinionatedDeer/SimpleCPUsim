@@ -38,13 +38,16 @@ public class WebSessionTest {
 
         check("good load: ok true", s.load(example("01-counter.yaml")).equals("{\"ok\":true}"));
         String st = s.state();
-        check("state has name, endianness, registers with bytes and prev, flags, memory, microcode",
+        check("state has name, endianness, registers with bytes and prev, flag values, memory",
                 has(st, "\"name\":\"Counter\"", "\"endianness\":\"BIG\"", "\"ir\":\"IR\"",
                         "{\"name\":\"A\",\"declared\":1,\"bytes\":[254],\"prev\":[254],\"hidden\":false}",
-                        "{\"name\":\"Z\",\"expr\":\"!(A.0", "\"reg\":\"F\",\"bit\":6,\"value\":false}",
-                        "[[0],[1]]", "{\"key\":[],\"ops\":[\"FetchNext pc=PC ir=IR\"]}",
+                        "\"flags\":[false,false,false]", "[[0],[1]]",
                         "\"halted\":false", "\"fault\":null", "\"current\":null", "\"steps\":\"0\"", "\"undo\":0",
-                        "\"pcs\":[\"PC\"]"));
+                        "\"instrAt\":null"));
+        String info = s.info();
+        check("info has the flag definitions, microcode and fetch registers",
+                has(info, "{\"name\":\"Z\",\"expr\":\"!(A.0", "\"reg\":\"F\",\"bit\":6}",
+                        "{\"key\":[],\"ops\":[\"FetchNext pc=PC ir=IR\"]}", "\"pcs\":[\"PC\"]"));
 
         String failed = s.load("cpu: {endianness: SIDEWAYS}\n");
         check("a failed load keeps the current machine", has(failed, "\"ok\":false") && s.state().equals(st));

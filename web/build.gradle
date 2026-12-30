@@ -38,7 +38,7 @@ tasks.register('parity') {
         def dir = outDir.get().asFile
         dir.mkdirs()
         def jvm = new File(dir, 'jvm.txt'), js = new File(dir, 'js.txt')
-        def examples = rootProject.file('config/tutorial').absolutePath
+        def examples = rootProject.file('config').absolutePath
         jvm.withOutputStream { os ->
             project.javaexec {
                 classpath = sourceSets.test.runtimeClasspath

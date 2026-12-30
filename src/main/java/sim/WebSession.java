@@ -28,7 +28,7 @@ public class WebSession {
     private static final Pattern LINE = Pattern.compile("line (\\d+), column \\d+");
 
     /** A CPU and the fault that halted it (null if none). */
-    private record Snapshot(CPU cpu, String faultKind, String faultMessage) {}
+    private record Snapshot(CPU cpu, String faultKind, String faultMessage, Buffer instrAt) {}
 
     private CPU cpu;
     private CPU initial;          // as loaded plus the assembled program, for reset()
@@ -38,6 +38,7 @@ public class WebSession {
     private String pcReg;                       // cpu.pc, or null
     private Map<Integer, String> spaces;        // cpu.spaces, or null
     private String faultKind, faultMessage;
+    private Buffer instrAt;       // cpu.pc at the start of the instruction in progress (or last run)
     private final Deque<Snapshot> history = new ArrayDeque<>();
 
     /**
@@ -69,6 +70,7 @@ public class WebSession {
         initial = loaded;
         cpu = loaded.copy();
         faultKind = faultMessage = null;
+        instrAt = null;
         history.clear();
         return new Json().beginObject().key("ok").bool(true).endObject().toString();
     }
@@ -109,6 +111,7 @@ public class WebSession {
         initial = next;
         cpu = next.copy();
         faultKind = faultMessage = null;
+        instrAt = null;
         history.clear();
         Json j = new Json().beginObject().key("ok").bool(true).key("listing").beginArray();
         for (Assembler.Listing l : program.listing()) {
@@ -193,8 +196,9 @@ public class WebSession {
     }
 
     private void stepOne() {
-        history.push(new Snapshot(cpu.copy(), faultKind, faultMessage));
+        history.push(new Snapshot(cpu.copy(), faultKind, faultMessage, instrAt));
         if (history.size() > HISTORY_LIMIT) history.removeLast();
+        if (pcReg != null && atBoundary() && cpu.reg.has(pcReg)) instrAt = cpu.reg.read(pcReg);
         try {
             cpu.step();
         } catch (CpuFault f) {
@@ -214,6 +218,7 @@ public class WebSession {
         cpu = s.cpu();
         faultKind = s.faultKind();
         faultMessage = s.faultMessage();
+        instrAt = s.instrAt();
         return true;
     }
 
@@ -222,6 +227,7 @@ public class WebSession {
         if (initial == null) return;
         cpu = initial.copy();
         faultKind = faultMessage = null;
+        instrAt = null;
         history.clear();
     }
 
@@ -241,6 +247,8 @@ public class WebSession {
         j.key("pc").str(pcReg);
         j.key("hasAssembler").bool(assembler != null);
         j.key("atBoundary").bool(atBoundary());
+        j.key("instrAt");
+        if (instrAt == null) j.nul(); else j.bytes(instrAt);
         j.key("spaces");
         if (spaces == null) {
             j.nul();
@@ -291,14 +299,12 @@ public class WebSession {
         }
         j.endArray();
 
+        // Values only; names, expressions and targets are in info()
         j.key("flags").beginArray();
         for (String f : cpu.flags.getFlagNames()) {
             FlagDefinition d = cpu.flags.get(f);
             Buffer target = cpu.reg.read(d.getTargetReg());
-            boolean value = d.getTargetBit() < target.getSize() * 8L
-                    && target.getBit(d.getTargetBit(), cpu.getEndianness());
-            j.beginObject().key("name").str(f).key("expr").str(d.getSource()).key("reg").str(d.getTargetReg())
-                    .key("bit").num(d.getTargetBit()).key("value").bool(value).endObject();
+            j.bool(d.getTargetBit() < target.getSize() * 8L && target.getBit(d.getTargetBit(), cpu.getEndianness()));
         }
         j.endArray();
 
@@ -313,7 +319,16 @@ public class WebSession {
         }
         j.endArray();
 
-        // Registers FetchNext reads addresses from, so the page can mark them in memory
+        return j.endObject().toString();
+    }
+
+    /**
+     * What doesn't change while stepping, for the page to fetch once per load: the microcode, the flag
+     * definitions (in state()'s order) and the registers FetchNext reads addresses from.
+     */
+    public String info() {
+        Json j = new Json().beginObject();
+        if (cpu == null) return j.endObject().toString();
         Set<String> pcs = new LinkedHashSet<>();
         for (List<MicroOp> list : cpu.cu.getMicrocode().values()) {
             for (MicroOp op : list) {
@@ -324,6 +339,14 @@ public class WebSession {
         for (String pc : pcs) j.str(pc);
         j.endArray();
 
+        j.key("flags").beginArray();
+        for (String f : cpu.flags.getFlagNames()) {
+            FlagDefinition d = cpu.flags.get(f);
+            j.beginObject().key("name").str(f).key("expr").str(d.getSource()).key("reg").str(d.getTargetReg())
+                    .key("bit").num(d.getTargetBit()).endObject();
+        }
+        j.endArray();
+
         j.key("microcode").beginArray();
         for (Map.Entry<Buffer, List<MicroOp>> e : cpu.cu.getMicrocode().entrySet()) {
             j.beginObject().key("key").bytes(e.getKey()).key("ops").beginArray();
@@ -331,7 +354,6 @@ public class WebSession {
             j.endArray().endObject();
         }
         j.endArray();
-
         return j.endObject().toString();
     }
 

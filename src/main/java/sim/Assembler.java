@@ -394,7 +394,7 @@ public final class Assembler {
             }
             if (u.startsWith("0X") && u.length() > 2) {
                 String digits = u.substring(2).replace("_", "");
-                return new Lit(Long.parseUnsignedLong(digits, 16), digits.length() * 4);
+                return new Lit(new java.math.BigInteger(digits, 16).longValue(), digits.length() * 4);
             }
             throw new RuntimeException("encoding item '" + t + "' needs a width, e.g. " + t + "`8 (constants: 0b.., 0x..)");
         }
