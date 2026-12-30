@@ -134,3 +134,8 @@ task(runAssemblerTest, dependsOn: 'testClasses', type: JavaExec) {
     mainClass = 'sim.AssemblerTest'
     classpath = sourceSets.test.runtimeClasspath
 }
+
+task(runRef8085Test, dependsOn: 'testClasses', type: JavaExec) {
+    mainClass = 'sim.Ref8085Test'
+    classpath = sourceSets.test.runtimeClasspath
+}

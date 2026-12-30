@@ -1,7 +1,7 @@
 .PHONY: all test clean test-all parity site serve \
         runBufferTest runMemoryTest runRegistersTest runYamlTest \
         runMicroOpTest runControlUnitTest runCPUTest runFlagTest runLoaderTest \
-        runYamlUtilTest runE2ETest runMachineLoaderTest runExampleTest runWebSessionTest runDataOpTest runAssemblerTest
+        runYamlUtilTest runE2ETest runMachineLoaderTest runExampleTest runWebSessionTest runDataOpTest runAssemblerTest runRef8085Test
 
 GRADLE := ./gradlew
 
@@ -75,3 +75,6 @@ serve: site
 
 runAssemblerTest:
 	$(GRADLE) runAssemblerTest
+
+runRef8085Test:
+	$(GRADLE) runRef8085Test
