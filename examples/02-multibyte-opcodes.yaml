@@ -1,0 +1,46 @@
+name: Multi-byte opcodes
+description: >-
+  Instructions can be longer than one memory cell. The microcode for a prefix
+  (ED, then ED 10) only fetches the next byte, so IR grows one byte per fetch
+  until it matches a complete instruction.
+
+cpu:
+  endianness: BIG
+
+registers:
+  - {name: PC, size: 1}
+  - {name: IR, size: 0}
+  - {name: A, size: 1, init: [0x10]}
+  - {name: B, size: 1, init: [0x03]}
+
+microcode:
+  []:
+    - {type: FetchNext, pc: PC, ir: IR}
+
+  0x01:                  # INC A          (1 byte)
+    - {type: IncReg, reg: A}
+    - {type: ClearIR, ir: IR}
+
+  0xED:                  # prefix: not an instruction yet, fetch more
+    - {type: FetchNext, pc: PC, ir: IR}
+  [0xED, 0x10]:          # still a prefix
+    - {type: FetchNext, pc: PC, ir: IR}
+
+  [0xED, 0x10, 0x01]:    # B -= 2         (3 bytes)
+    - {type: DecReg, reg: B}
+    - {type: DecReg, reg: B}
+    - {type: ClearIR, ir: IR}
+  [0xED, 0x10, 0x02]:    # B ^= A         (3 bytes)
+    - {type: XorReg, r1: B, r2: A}
+    - {type: ClearIR, ir: IR}
+
+  0xFF:                  # HALT
+    - {type: ClearIR, ir: IR}
+    - {type: End}
+
+memory:
+  - at: 0x00
+    cells: [0x01,              # INC A
+            0xED, 0x10, 0x01,  # B -= 2
+            0xED, 0x10, 0x02,  # B ^= A
+            0xFF]              # HALT

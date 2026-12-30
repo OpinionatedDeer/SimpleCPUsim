@@ -14,6 +14,7 @@ import org.yaml.snakeyaml.resolver.Resolver;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.StringReader;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -38,14 +39,43 @@ final class YamlUtil {
      * section (null if the section is present but empty). Duplicate keys are rejected.
      */
     static Object loadSection(String filePath, String section) {
+        return section(parseFile(filePath), section);
+    }
+
+    /** Like loadSection, for YAML text (e.g. from the web UI's editor). */
+    static Object textSection(String yamlText, String section) {
+        return section(parse(yamlText), section);
+    }
+
+    /** True if the YAML text's top level is a map with the given section (even an empty one). */
+    static boolean hasSection(String yamlText, String section) {
+        Object data = parse(yamlText);
+        return data instanceof Map<?, ?> top && top.containsKey(section);
+    }
+
+    private static Yaml newYaml() {
         LoaderOptions options = new LoaderOptions();
         options.setAllowDuplicateKeys(false);
-        Yaml yaml = new Yaml(new DecOrHexConstructor(options), new Representer(new DumperOptions()),
+        return new Yaml(new DecOrHexConstructor(options), new Representer(new DumperOptions()),
                 new DumperOptions(), options, new DecOrHexResolver());
+    }
 
-        Object data;
+    /** Parse YAML text with the loaders' rules (decimal/0x ints, no duplicate keys). */
+    static Object parseText(String yamlText) {
+        return parse(yamlText);
+    }
+
+    private static Object parse(String yamlText) {
+        if (yamlText == null) {
+            throw new IllegalArgumentException("YAML text cannot be null");
+        }
+        // Through a Reader, so error marks read "in 'reader'" exactly as for files
+        return newYaml().load(new StringReader(yamlText));
+    }
+
+    private static Object parseFile(String filePath) {
         try (InputStream input = Files.newInputStream(Paths.get(filePath))) {
-            data = yaml.load(input);
+            return newYaml().load(input);
         } catch (NoSuchFileException e) {
             throw new RuntimeException("file not found: " + filePath, e);
         } catch (IOException e) {
@@ -57,7 +87,9 @@ final class YamlUtil {
             }
             throw e;
         }
+    }
 
+    private static Object section(Object data, String section) {
         if (data == null) {
             throw new RuntimeException("Missing '" + section + "' section in YAML");
         }

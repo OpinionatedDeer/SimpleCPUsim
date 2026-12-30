@@ -5,7 +5,10 @@
 - `make test` runs every `src/test/java/**/*Test.java` main class (Gradle `runTest` task).
   A failing suite doesn't stop the run; the failing classes are listed at the end and the build fails.
 - Individual: `./gradlew runXTest` (Buffer, Memory, Registers, Yaml, YamlUtil, MicroOp, ControlUnit, CPU, Flag,
-  Loader, E2E).
+  Loader, E2E, MachineLoader, Example, WebSession).
+- `make parity` (`./gradlew :web:parity`, needs `node`): runs the exported web API on the JVM (`web/src/test/java/sim/WebTrace`)
+  and from the TeaVM build in Node (`web/parity.mjs`) over every example and truncated copies of them (load errors),
+  and fails on the first differing line of the state trace. The Pages workflow runs it before deploying.
 - Helper: `sim.Check` — `check(name, cond)`, `knownBug(name, cond)`, `throwsOn(runnable)`, `errorOf(runnable)`,
   `thrown(runnable)` (any `Throwable`, for escaping `Error`s), `buf(int...)`, `finish(suite)`.
 - `knownBug` is a strict expected failure: `cond` is the correct behaviour of a confirmed bug (id `[Bn]`,
@@ -25,4 +28,7 @@
 | `CPUTest` | YAML INC/DEC program end state, run()/step()/stop()/start(), onStepComplete, copy() independence and undo replay |
 | `FlagTest` | parser semantics/errors/columns, ~4000 random expressions vs a left-to-right reference, prev semantics, validation, endianness, full CPU run, copy |
 | `LoaderTest` | register/microcode/flag YAML error cases with context, byte range checks, op dispatch, YAML 1.1 and duplicate-key pitfalls |
+| `MachineLoaderTest` | `memory` blocks (consecutive endian-aware addresses, wrap, overlap, errors), whole-machine load: `cpu` section, defaults, optional sections, IR and address-width checks, error prefixes |
+| `ExampleTest` | every `examples/*.yaml` runs to its documented final state; `index.json` lists them all |
+| `WebSessionTest` | web session: load errors with YAML line, step/stepList/undo/reset, faults and undoing them, history cap, state JSON, memory order |
 | `E2ETest` | 16-bit ISA from YAML (3-byte opcodes, Z/C/S/P flags) BIG and LITTLE, 1- and 2-byte cells, crossing 00FF->0100, random programs vs a reference interpreter, undo replay |

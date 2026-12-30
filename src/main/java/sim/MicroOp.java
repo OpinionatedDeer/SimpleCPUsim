@@ -45,6 +45,11 @@ class FetchNext extends MicroOp {
 
     List<String> registers() { return List.of(pcReg, irReg); }
 
+    String pcRegister() { return pcReg; }
+
+    @Override
+    public String toString() { return "FetchNext pc=" + pcReg + " ir=" + irReg; }
+
     public void execute(CPU cpu) {
         if (cpu == null) throw new IllegalArgumentException("CPU null");
 
@@ -71,12 +76,18 @@ class ClearIR extends MicroOp {
 
     List<String> registers() { return List.of(ir); }
 
+    @Override
+    public String toString() { return "ClearIR ir=" + ir; }
+
     public void execute(CPU cpu) {
         cpu.reg.clearReg(ir);
     }
 }
 
 class End extends MicroOp {
+    @Override
+    public String toString() { return "End"; }
+
     public void execute(CPU cpu) {
         cpu.halt();
     }
@@ -92,6 +103,9 @@ class FlagOp extends MicroOp {
 
     public String getName() { return name; }
 
+    @Override
+    public String toString() { return "Flag name=" + name; }
+
     public void execute(CPU cpu) {
         cpu.flags.evaluate(name, cpu);
     }
@@ -99,6 +113,9 @@ class FlagOp extends MicroOp {
 
 class IncReg extends MicroOp {
     private String reg;
+
+    @Override
+    public String toString() { return "IncReg reg=" + reg; }
 
     public IncReg(String reg) {
         if (reg == null) throw new IllegalArgumentException("Reg null");
@@ -116,6 +133,9 @@ class IncReg extends MicroOp {
 
 class DecReg extends MicroOp {
     private String reg;
+
+    @Override
+    public String toString() { return "DecReg reg=" + reg; }
 
     public DecReg(String reg) {
         if (reg == null) throw new IllegalArgumentException("Reg null");
@@ -147,6 +167,12 @@ abstract class BitwiseRegOp extends MicroOp {
 
     abstract int apply(int a, int b);
 
+    /** The YAML type name, e.g. "AndReg" (not getClass().getSimpleName(): TeaVM may rename classes). */
+    abstract String typeName();
+
+    @Override
+    public String toString() { return typeName() + " r1=" + r1 + " r2=" + r2; }
+
     public void execute(CPU cpu) {
         Buffer a = cpu.reg.read(r1);
         Buffer b = cpu.reg.read(r2);
@@ -170,6 +196,8 @@ class AndReg extends BitwiseRegOp {
     }
 
     int apply(int a, int b) { return a & b; }
+
+    String typeName() { return "AndReg"; }
 }
 
 class OrReg extends BitwiseRegOp {
@@ -178,6 +206,8 @@ class OrReg extends BitwiseRegOp {
     }
 
     int apply(int a, int b) { return a | b; }
+
+    String typeName() { return "OrReg"; }
 }
 
 class XorReg extends BitwiseRegOp {
@@ -186,4 +216,6 @@ class XorReg extends BitwiseRegOp {
     }
 
     int apply(int a, int b) { return a ^ b; }
+
+    String typeName() { return "XorReg"; }
 }

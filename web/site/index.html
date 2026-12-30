@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SimpleCPUsim</title>
+  <meta name="description" content="Define a microcoded CPU in YAML and step through it micro-op by micro-op.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%233E2343'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23F2A93B'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Martian+Mono:wdth,wght@75..112.5,100..800&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1>SimpleCPUsim</h1>
+    <p class="tagline">Define a CPU in YAML, then run it one micro-op at a time.</p>
+    <div class="top-actions">
+      <label class="field">
+        <span>Example</span>
+        <select id="examples">
+          <option value="">Loading…</option>
+        </select>
+      </label>
+      <button type="button" id="open-file">Open file</button>
+      <button type="button" id="download">Download</button>
+      <button type="button" id="share">Copy link</button>
+      <input type="file" id="file-input" accept=".yaml,.yml,text/yaml,text/plain" hidden>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="editor-col" aria-labelledby="editor-title">
+      <div class="editor-head">
+        <h2 id="editor-title">Machine</h2>
+        <span id="dirty" class="dirty" hidden>Edited, not loaded yet</span>
+        <button type="button" id="load" class="primary" title="Ctrl+Enter">Load machine</button>
+      </div>
+      <div class="editor" id="editor">
+        <div class="gutter" id="gutter" aria-hidden="true"></div>
+        <div class="err-line" id="err-line" hidden></div>
+        <textarea id="source" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"
+                  aria-label="Machine definition (YAML)" aria-describedby="editor-hint"></textarea>
+      </div>
+      <p class="hint" id="editor-hint">Ctrl+Enter loads. Tab indents; press Esc first to move focus out with Tab.</p>
+      <div id="load-error" class="load-error" role="alert" hidden>
+        <p class="load-error-title" id="load-error-title"></p>
+        <pre id="load-error-text"></pre>
+      </div>
+      <details class="reference">
+        <summary>YAML reference</summary>
+        <div class="reference-body">
+          <p>One document describes the whole machine. Numbers are decimal or <code>0x</code> hex; <code>010</code> is ten.</p>
+          <dl>
+            <dt><code>cpu</code></dt><dd><code>endianness</code> (<code>BIG</code> or <code>LITTLE</code>) and <code>ir</code>, the instruction register. Optional.</dd>
+            <dt><code>registers</code></dt><dd><code>name</code>, <code>size</code> in bytes, optional <code>init</code> bytes in storage order. The IR is usually <code>size: 0</code> and grows as it fetches.</dd>
+            <dt><code>flags</code></dt><dd><code>name</code>, <code>expr</code> (quoted), <code>target: {reg, bit}</code>. Operands <code>A.3</code>, <code>prev.A.3</code>, <code>0</code>, <code>1</code>; operators <code>! &amp; |</code> and parentheses, evaluated strictly left to right. Optional.</dd>
+            <dt><code>microcode</code></dt><dd>IR contents (a byte or a list of bytes; <code>[]</code> is the empty IR) mapped to a list of micro-ops.</dd>
+            <dt><code>memory</code></dt><dd>Blocks of <code>at</code> (first address, as wide as the PC) and <code>cells</code> (one per address; a list is a multi-byte cell). Optional.</dd>
+          </dl>
+          <table class="ops">
+            <thead><tr><th scope="col">Micro-op</th><th scope="col">Fields</th><th scope="col">Does</th></tr></thead>
+            <tbody>
+              <tr><td>FetchNext</td><td>pc, ir</td><td>Appends memory[pc] to ir, then pc + 1</td></tr>
+              <tr><td>ClearIR</td><td>ir</td><td>Empties ir (back to its declared size)</td></tr>
+              <tr><td>IncReg, DecReg</td><td>reg</td><td>reg ± 1, wrapping</td></tr>
+              <tr><td>AndReg, OrReg, XorReg</td><td>r1, r2</td><td>r1 = r1 op r2</td></tr>
+              <tr><td>Flag</td><td>name</td><td>Evaluates a flag into its target bit</td></tr>
+              <tr><td>End</td><td></td><td>Halts the CPU</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <section class="machine-col" aria-labelledby="machine-title">
+      <div class="machine-head">
+        <h2 id="machine-title">Nothing loaded</h2>
+        <p id="machine-desc" class="machine-desc"></p>
+        <p id="stale" class="stale" hidden>Showing the last machine that loaded. Fix the error and load again to replace it.</p>
+      </div>
+
+      <div class="runbar">
+        <div class="controls" role="toolbar" aria-label="Run controls">
+          <button type="button" id="step" class="primary">Step</button>
+          <button type="button" id="step-list" title="Run until the current micro-op list ends">Finish list</button>
+          <button type="button" id="run" aria-pressed="false">Run</button>
+          <label class="field speed">
+            <span>Speed</span>
+            <input type="range" id="speed" min="0" max="9" value="3" aria-describedby="speed-out">
+            <output id="speed-out">10/s</output>
+          </label>
+          <button type="button" id="undo">Undo</button>
+          <button type="button" id="reset">Reset</button>
+          <p class="readout" aria-live="off"><span id="steps">0</span> micro-ops<span class="cu" id="cu-state"></span></p>
+        </div>
+
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+      </div>
+
+      <section class="panel bank" aria-labelledby="regs-title">
+        <h3 id="regs-title">Registers</h3>
+        <div id="registers" class="regs"></div>
+      </section>
+
+      <div class="split">
+        <section class="panel" aria-labelledby="now-title">
+          <h3 id="now-title">Now running</h3>
+          <div id="now"></div>
+        </section>
+        <section class="panel" aria-labelledby="flags-title">
+          <h3 id="flags-title">Flags</h3>
+          <div id="flags"></div>
+        </section>
+      </div>
+
+      <div class="split">
+        <section class="panel" aria-labelledby="mem-title">
+          <h3 id="mem-title">Memory</h3>
+          <div id="memory" class="scroll"></div>
+        </section>
+        <section class="panel" aria-labelledby="mc-title">
+          <h3 id="mc-title">Microcode</h3>
+          <div id="microcode" class="scroll"></div>
+        </section>
+      </div>
+
+      <footer class="foot">
+        <p>The simulator is the project's Java code compiled to JavaScript with TeaVM, running in your browser. <a href="https://github.com/OpinionatedDeer/SimpleCPUsim">Source on GitHub</a></p>
+      </footer>
+    </section>
+  </main>
+
+</body>
+</html>

@@ -1,7 +1,7 @@
-.PHONY: all test clean test-all \
+.PHONY: all test clean test-all parity site serve \
         runBufferTest runMemoryTest runRegistersTest runYamlTest \
         runMicroOpTest runControlUnitTest runCPUTest runFlagTest runLoaderTest \
-        runYamlUtilTest runE2ETest
+        runYamlUtilTest runE2ETest runMachineLoaderTest runExampleTest runWebSessionTest
 
 GRADLE := ./gradlew
 
@@ -49,3 +49,23 @@ runE2ETest:
 clean:
 	$(GRADLE) clean
 	rm -rf target/
+
+runMachineLoaderTest:
+	$(GRADLE) runMachineLoaderTest
+
+runExampleTest:
+	$(GRADLE) runExampleTest
+
+runWebSessionTest:
+	$(GRADLE) runWebSessionTest
+
+# Same web API trace on the JVM and from the TeaVM build (needs node)
+parity:
+	$(GRADLE) :web:parity
+
+# Web UI: build the static site into web/build/site, or build and serve it on http://127.0.0.1:8000
+site:
+	$(GRADLE) :web:site
+
+serve: site
+	python3 -m http.server 8000 --bind 127.0.0.1 -d web/build/site

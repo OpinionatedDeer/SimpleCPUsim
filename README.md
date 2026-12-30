@@ -29,6 +29,21 @@ It does not implement any fix cpu. Instead, it provides a deterministic executio
 - Instruction behavior is defined entirely by microcode
 - CPU architecture is fully user-defined
 ---
+# Web UI
+
+Try it in the browser: https://opinionateddeer.github.io/SimpleCPUsim/
+
+Pick an example or write your own machine in the editor, load it, and step through it one micro-op at a
+time: registers are shown as lamp rows, with flags, memory (PC marked), the micro-op list in progress, undo
+and reset. The simulator is this Java code compiled to JavaScript with TeaVM, so it behaves exactly like the
+Java version (`make parity` checks that).
+
+Run it locally: `make serve`, then open http://127.0.0.1:8000.
+
+A machine is one YAML document (`cpu`, `registers`, `flags`, `microcode`, `memory`); see `examples/` and
+`docs/yaml-format.md`.
+
+---
 
 #Images
 
@@ -38,7 +53,7 @@ It does not implement any fix cpu. Instead, it provides a deterministic executio
 
 <img width="214" height="133" alt="image" src="https://github.com/user-attachments/assets/21be0637-d148-4860-8767-8957ecdd5bd1" />
 
-NOTE: The image for GUI was done as example for college evaluation. The GUI code has been removed for now and will be rewritten.
+NOTE: The image for GUI was done as example for college evaluation. That JavaFX GUI has been replaced by the web UI above.
 <img width="741" height="360" alt="image" src="https://github.com/user-attachments/assets/fbc273e5-a17b-4b24-8e54-783a5974bf83" />
 
 
@@ -50,6 +65,8 @@ TODO/WIP
 - [X] Implement flags
 
 - ~~[] Implement a working GUI~~
+
+- [X] Web UI (runs in the browser, hosted on GitHub Pages)
 
 - [X] Make it useable on other computers with minimal setup
 
@@ -106,6 +123,9 @@ Flags flags = FlagLoader.load("flags.yaml", regs);            // checks every re
 ControlUnit cu = MicroCodeLoader.load("microcode.yaml", flags, regs);
 CPU cpu = new CPU(memory, regs, cu, flags, Endianness.BIG);
 ```
+
+Or load a whole machine from one document: `CPU cpu = MachineLoader.load("machine.yaml");`
+(see `examples/`).
 
 Registers must be loaded first. `FlagLoader` validates every register and bit index against the register's
 declared size. `MicroCodeLoader` rejects undefined flag names and unknown register names; pass `null` for

@@ -3,15 +3,19 @@
 Guidance for AI coding agents working in this repo. Longer notes live in `docs/` (rough, to be reworked).
 
 ## Project
-Configurable microcoded CPU simulator in Java 21 (Gradle, SnakeYAML). No UI at the moment.
-A CPU is defined entirely by YAML: registers, microcode (opcode -> micro-op list), and flags.
-Single package `sim` under `src/main/java/sim/`.
+Configurable microcoded CPU simulator in Java 21 (Gradle, SnakeYAML), with a web UI.
+A CPU is defined entirely by YAML: registers, microcode (opcode -> micro-op list), flags and memory,
+usually as one machine document (`MachineLoader`; examples in `examples/`).
+Single package `sim` under `src/main/java/sim/`. The web UI is the `web/` subproject: TeaVM compiles the
+core to JS, `web/site/` is a static page, deployed to GitHub Pages by `.github/workflows/pages.yml`.
 
 ## Commands
 - Build: `./gradlew build` (or `make`)
 - All tests: `make test` (runs every `*Test.java` main class via the `runTest` task;
   keeps going after a failing suite and lists the failing ones at the end)
 - One test: `./gradlew runFlagTest` / `make runFlagTest` (each test has a `runXTest` task)
+- Web: `make site` (build into `web/build/site`), `make serve` (build and serve on http://127.0.0.1:8000),
+  `make parity` (JVM vs TeaVM trace diff; needs `node`)
 
 ## Tests
 - No JUnit. Each test is a class with `main`, using `sim.Check` (`check`, `knownBug`, `throwsOn`, `errorOf`,
@@ -21,6 +25,8 @@ Single package `sim` under `src/main/java/sim/`.
 - New test class: add a `runXTest` task in `build.gradle` and a target in `Makefile`.
 - YAML fixtures: `src/test/resources/<TestName>/`. Loader error cases use temp files (`LoaderTest`).
 - Test paths are relative to the repo root.
+- `examples/*.yaml` are shown in the UI and checked by `ExampleTest` (final state of each); list new ones in
+  `examples/index.json`. Change web-facing behaviour -> run `make parity`.
 
 ## Code conventions
 - Micro-ops: package-private classes in `MicroOp.java`; register new types in the `switch` in
@@ -32,6 +38,9 @@ Single package `sim` under `src/main/java/sim/`.
   keys. Open files with try-with-resources.
 - `Registers.read` returns a copy; modify the copy and `write` it back.
 - Throw `RuntimeException` with a descriptive message; loaders wrap errors as "X load failed: ...".
+- Web: the page talks only to `WebMain`'s `@JSExport` methods, which delegate to `WebSession` (plain Java, JSON
+  strings out; build JSON with `Json`). Code the web build reaches must avoid reflection and class names
+  (`getClass().getSimpleName()`), since TeaVM renames classes; don't rely on HashMap order for display.
 - Loaders return a new object (`RegisterLoader.load(path)`, `FlagLoader.load(path, regs)`,
   `MicroCodeLoader.load(path, flags, regs)`) and never fill a caller's object, so a failed load leaves nothing behind.
 
@@ -62,5 +71,5 @@ Single package `sim` under `src/main/java/sim/`.
 
 ## Out of scope for now
 - `config/` (8085 example) is stale and uses micro-ops that don't exist. Don't fix unless asked.
-- UI: the JavaFX UI (`CpuSimulatorUI`) was removed pending a rewrite (it's in git history). Don't add one unless asked;
-  notes for the rewrite are in `docs/known-issues.md`.
+- The old JavaFX UI (`CpuSimulatorUI`) is gone (git history); the web UI replaced it. UI notes and limits are
+  in `docs/known-issues.md`.
