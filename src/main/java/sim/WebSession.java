@@ -136,6 +136,11 @@ public class WebSession {
         return new Buffer(b);
     }
 
+    /** The live CPU (for tests in this package); null before a load. */
+    CPU cpu() {
+        return cpu;
+    }
+
     public boolean isLoaded() {
         return cpu != null;
     }

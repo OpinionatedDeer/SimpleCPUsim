@@ -304,4 +304,60 @@ public final class I8085 {
             default -> throw new BadOpcode(String.format("%02XH (unhandled)", op));
         }
     }
+
+    // ------------------------------------------------------------------ disassembly (for assembler tests)
+
+    private static final String[] R = {"B", "C", "D", "E", "H", "L", "M", "A"};
+    private static final String[] RP = {"B", "D", "H", "SP"};
+    private static final String[] CC = {"NZ", "Z", "NC", "C", "PO", "PE", "P", "M"};
+    private static final String[] ALU = {"ADD", "ADC", "SUB", "SBB", "ANA", "XRA", "ORA", "CMP"};
+    private static final String[] ALUI = {"ADI", "ACI", "SUI", "SBI", "ANI", "XRI", "ORI", "CPI"};
+
+    /** Intel mnemonic of a documented opcode, with operand bytes from b1 (low) and b2 (high). */
+    public static String disasm(int op, int b1, int b2) {
+        String d8 = String.format("%02XH", b1), a16 = String.format("%02X%02XH", b2, b1);
+        if (d8.charAt(0) > '9') d8 = "0" + d8;
+        if (a16.charAt(0) > '9') a16 = "0" + a16;
+        int r = (op >> 3) & 7, s = op & 7, rp = (op >> 4) & 3;
+        if (op == 0x76) return "HLT";
+        if ((op & 0xC0) == 0x40) return "MOV " + R[r] + "," + R[s];
+        if ((op & 0xC0) == 0x80) return ALU[r] + " " + R[s];
+        switch (op & 0xC7) {
+            case 0x04: return "INR " + R[r];
+            case 0x05: return "DCR " + R[r];
+            case 0x06: return "MVI " + R[r] + "," + d8;
+            case 0xC6: return ALUI[r] + " " + d8;
+            case 0xC2: return "J" + CC[r] + " " + a16;
+            case 0xC4: return "C" + CC[r] + " " + a16;
+            case 0xC0: return "R" + CC[r];
+            case 0xC7: return "RST " + r;
+            default: break;
+        }
+        switch (op & 0xCF) {
+            case 0x01: return "LXI " + RP[rp] + "," + a16;
+            case 0x03: return "INX " + RP[rp];
+            case 0x0B: return "DCX " + RP[rp];
+            case 0x09: return "DAD " + RP[rp];
+            case 0xC5: return "PUSH " + (rp == 3 ? "PSW" : RP[rp]);
+            case 0xC1: return "POP " + (rp == 3 ? "PSW" : RP[rp]);
+            default: break;
+        }
+        return switch (op) {
+            case 0x00 -> "NOP"; case 0x02 -> "STAX B"; case 0x12 -> "STAX D";
+            case 0x0A -> "LDAX B"; case 0x1A -> "LDAX D";
+            case 0x07 -> "RLC"; case 0x0F -> "RRC"; case 0x17 -> "RAL"; case 0x1F -> "RAR";
+            case 0x20 -> "RIM"; case 0x30 -> "SIM"; case 0x22 -> "SHLD " + a16; case 0x2A -> "LHLD " + a16;
+            case 0x32 -> "STA " + a16; case 0x3A -> "LDA " + a16; case 0x27 -> "DAA"; case 0x2F -> "CMA";
+            case 0x37 -> "STC"; case 0x3F -> "CMC"; case 0xC3 -> "JMP " + a16; case 0xCD -> "CALL " + a16;
+            case 0xC9 -> "RET"; case 0xE9 -> "PCHL"; case 0xF9 -> "SPHL"; case 0xE3 -> "XTHL"; case 0xEB -> "XCHG";
+            case 0xD3 -> "OUT " + d8; case 0xDB -> "IN " + d8; case 0xF3 -> "DI"; case 0xFB -> "EI";
+            default -> throw new BadOpcode(String.format("%02XH", op));
+        };
+    }
+
+    /** Instruction length in bytes. */
+    public static int length(int op) {
+        String t = disasm(op, 0x12, 0x34);
+        return t.contains("3412H") ? 3 : t.endsWith("12H") ? 2 : 1;
+    }
 }

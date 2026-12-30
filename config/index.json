@@ -1,0 +1,29 @@
+{
+  "groups": [
+    {
+      "name": "Intel 8085",
+      "machine": "8085/machine.yaml",
+      "programs": [
+        {"file": "8085/programs/01-first-steps.asm", "title": "First steps: load, add, store"},
+        {"file": "8085/programs/02-array-sum.asm", "title": "Sum of an array (loop, carry)"},
+        {"file": "8085/programs/03-multiply.asm", "title": "Multiply by shift and add"},
+        {"file": "8085/programs/04-bcd-add.asm", "title": "BCD addition with DAA"},
+        {"file": "8085/programs/05-block-move.asm", "title": "Block move"},
+        {"file": "8085/programs/06-bubble-sort.asm", "title": "Bubble sort"},
+        {"file": "8085/programs/07-factorial.asm", "title": "Recursive factorial (CALL, stack)"},
+        {"file": "8085/programs/08-ports.asm", "title": "Input and output ports"}
+      ]
+    },
+    {
+      "name": "Tutorial machines",
+      "machines": [
+        "tutorial/01-counter.yaml",
+        "tutorial/02-multibyte-opcodes.yaml",
+        "tutorial/03-little-endian.yaml",
+        "tutorial/04-bitwise-flags.yaml",
+        "tutorial/05-wide-cells.yaml",
+        "tutorial/06-decode-fault.yaml"
+      ]
+    }
+  ]
+}

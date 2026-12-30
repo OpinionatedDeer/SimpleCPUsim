@@ -139,3 +139,36 @@ task(runRef8085Test, dependsOn: 'testClasses', type: JavaExec) {
     mainClass = 'sim.Ref8085Test'
     classpath = sourceSets.test.runtimeClasspath
 }
+
+task(runDiff8085Test, dependsOn: 'testClasses', type: JavaExec) {
+    mainClass = 'sim.Diff8085Test'
+    classpath = sourceSets.test.runtimeClasspath
+}
+
+task(runProgramTest, dependsOn: 'testClasses', type: JavaExec) {
+    mainClass = 'sim.ProgramTest'
+    classpath = sourceSets.test.runtimeClasspath
+}
+
+// config/<cpu>/machine.yaml is written by tools/gen/gen<cpu>.py; the committed file must be up to date
+tasks.register('checkGenerated') {
+    description = 'Fail if a generated machine in config/ differs from what tools/gen writes (needs python3)'
+    group = 'verification'
+    doLast {
+        def stale = []
+        fileTree('tools/gen') { include 'gen*.py' }.files.sort().each { script ->
+            def cpu = script.name.replaceAll(/^gen|\.py$/, '')
+            def out = new ByteArrayOutputStream()
+            project.exec {
+                commandLine 'python3', script.absolutePath, '--stdout'
+                standardOutput = out
+            }
+            def target = file("config/${cpu}/machine.yaml")
+            if (!target.exists() || target.getText('UTF-8') != out.toString('UTF-8')) stale << target
+        }
+        if (!stale.isEmpty()) {
+            throw new GradleException("Out of date (run make gen): ${stale.collect { rootProject.relativePath(it) }}")
+        }
+        logger.lifecycle('Generated machines are up to date')
+    }
+}

@@ -1,7 +1,7 @@
-.PHONY: all test clean test-all parity site serve \
+.PHONY: all test clean test-all parity site serve gen checkGenerated \
         runBufferTest runMemoryTest runRegistersTest runYamlTest \
         runMicroOpTest runControlUnitTest runCPUTest runFlagTest runLoaderTest \
-        runYamlUtilTest runE2ETest runMachineLoaderTest runExampleTest runWebSessionTest runDataOpTest runAssemblerTest runRef8085Test
+        runYamlUtilTest runE2ETest runMachineLoaderTest runExampleTest runWebSessionTest runDataOpTest runAssemblerTest runRef8085Test runDiff8085Test runProgramTest
 
 GRADLE := ./gradlew
 
@@ -78,3 +78,16 @@ runAssemblerTest:
 
 runRef8085Test:
 	$(GRADLE) runRef8085Test
+
+runDiff8085Test:
+	$(GRADLE) runDiff8085Test
+
+runProgramTest:
+	$(GRADLE) runProgramTest
+
+# Regenerate config/<cpu>/machine.yaml from tools/gen/gen<cpu>.py, or check that they are up to date
+gen:
+	for f in tools/gen/gen*.py; do python3 $$f || exit 1; done
+
+checkGenerated:
+	$(GRADLE) checkGenerated
