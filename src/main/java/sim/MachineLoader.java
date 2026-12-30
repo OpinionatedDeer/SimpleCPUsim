@@ -108,6 +108,7 @@ public class MachineLoader {
         Flags flags = top.containsKey("flags") ? FlagLoader.loadText(yamlText, regs) : new Flags();
         ControlUnit cu = MicroCodeLoader.loadText(yamlText, flags, regs);
         Memory memory = top.containsKey("memory") ? MemoryLoader.loadText(yamlText, endianness) : new Memory();
+        Assembler assembler = top.containsKey("assembler") ? AssemblerLoader.loadText(yamlText) : null;
 
         try {
             if (!regs.has(ir)) {
@@ -117,6 +118,10 @@ public class MachineLoader {
                 throw new RuntimeException("cpu: pc register '" + pc + "' is not a declared register");
             }
             checkAddressWidths(memory, cu, regs, spaces);
+            if (assembler != null && spaces != null && !spaces.containsKey(assembler.space)) {
+                throw new RuntimeException("assembler: space " + assembler.space + " is not one of cpu.spaces "
+                        + spaces.keySet());
+            }
         } catch (RuntimeException e) {
             throw new RuntimeException("Machine load failed: " + e.getMessage(), e);
         }

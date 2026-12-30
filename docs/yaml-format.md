@@ -140,3 +140,35 @@ Every loader also has `loadText(yaml, ...)`, taking YAML text instead of a path 
 
 ## Loading order
 registers -> flags -> microcode (flags need registers; microcode validation needs flags) -> memory.
+
+## assembler (optional, in a machine file)
+A table-driven assembler: the Java side knows no CPU, every instruction is a rule here.
+```yaml
+assembler:
+  space: 2                  # address width (bytes) of the memory programs go to; one of cpu.spaces if given
+  cell: 1                   # bytes per memory cell (default 1)
+  case: insensitive         # default; or sensitive
+  classes:
+    r: {B: 0, C: 1, D: 2, E: 3, H: 4, L: 5, M: 6, A: 7}       # a name class: one word -> its number
+    mem:                                                      # an alternative class, tried in order
+      - {match: "{s:sreg}:[{m:base}]", fields: {mod: m.mod, rm: m.rm}, tail: "m.tail", prefix: "0b001 s`2 0b110"}
+      - {match: "[BX+{d}]", fields: {mod: 1, rm: 7}, tail: "d`8s"}
+  rules:                                                      # "pattern => encoding", tried in order
+    - "MOV {d:r},{s:r} => 0b01 d`3 s`3"
+    - "LXI {p:rp},{n} => 0b00 p`2 0b0001 le(n`16)"
+    - "JR {a} => 0xEB (a - $next)`8s"                          # short form first ...
+    - "JR {a} => 0xE9 le((a - $next)`16)"                      # ... long form when it doesn't fit
+```
+- Patterns: literal words and punctuation, `{name}` (any expression: numbers, labels, `$`, `+ - * / % & | ^ ~ << >>`,
+  parentheses) and `{name:class}`. Words used in patterns or name classes are reserved: they can't be labels, and an
+  expression containing one doesn't match (so `[BX+SI]` doesn't match `[BX+{d}]`).
+- Encodings: items separated by spaces, most significant bit first, whole bytes in total. `0b0101` and `0xC3`
+  constants (width = digits), ``expr`N`` (N bits; ``N s`` signed, ``N u`` unsigned, plain `N` either), `le(...)`
+  (byte-reverse), `name.tail` (the tail of the alternative bound to `name`). `name.field` reads a field of an
+  alternative. `$` is the line's address, `$next` the address after the instruction.
+- The first candidate whose values fit is used. Labels are resolved by repeated passes, and a line never goes back to
+  an earlier candidate, so a jump that had to grow stays long.
+- Source: `label:` and `;` comments; numbers `10`, `0x1F`, `1FH`, `101B`, `17Q`, `'A'`. Directives: `ORG addr`,
+  `DB` (numbers, strings), `DW` (16-bit little-endian), `DS n` (n zero cells), `NAME EQU expr`, `SPACE width` (switch to
+  another address space, e.g. 1-byte I/O ports, starting at address 0), `END`.
+- The web UI's **Assemble** puts the program in a fresh copy of the machine as loaded.

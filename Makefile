@@ -1,7 +1,7 @@
 .PHONY: all test clean test-all parity site serve \
         runBufferTest runMemoryTest runRegistersTest runYamlTest \
         runMicroOpTest runControlUnitTest runCPUTest runFlagTest runLoaderTest \
-        runYamlUtilTest runE2ETest runMachineLoaderTest runExampleTest runWebSessionTest runDataOpTest
+        runYamlUtilTest runE2ETest runMachineLoaderTest runExampleTest runWebSessionTest runDataOpTest runAssemblerTest
 
 GRADLE := ./gradlew
 
@@ -72,3 +72,6 @@ site:
 
 serve: site
 	python3 -m http.server 8000 --bind 127.0.0.1 -d web/build/site
+
+runAssemblerTest:
+	$(GRADLE) runAssemblerTest

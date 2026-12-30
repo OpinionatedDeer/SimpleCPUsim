@@ -20,6 +20,12 @@ public class WebMain {
         return SESSION.load(yamlText);
     }
 
+    /** Assemble a program into the loaded machine (see WebSession.assemble). */
+    @JSExport
+    public static String assemble(String source) {
+        return SESSION.assemble(source);
+    }
+
     /** Run up to maxOps micro-ops (stops at halt or fault); returns how many ran. */
     @JSExport
     public static int step(int maxOps) {

@@ -31,7 +31,9 @@ public class WebSession {
     private record Snapshot(CPU cpu, String faultKind, String faultMessage) {}
 
     private CPU cpu;
-    private CPU initial;          // as loaded, for reset()
+    private CPU initial;          // as loaded plus the assembled program, for reset()
+    private CPU base;             // as loaded, without a program
+    private Assembler assembler;  // from the 'assembler' section, or null
     private String name, description;
     private String pcReg;                       // cpu.pc, or null
     private Map<Integer, String> spaces;        // cpu.spaces, or null
@@ -62,6 +64,8 @@ public class WebSession {
             pcReg = c.get("pc") instanceof String p ? p : null;
             if (c.containsKey("spaces")) spaces = MachineLoader.parseSpaces(c.get("spaces"));
         }
+        assembler = top.containsKey("assembler") ? AssemblerLoader.loadText(yamlText) : null;
+        base = loaded;
         initial = loaded;
         cpu = loaded.copy();
         faultKind = faultMessage = null;
@@ -75,6 +79,61 @@ public class WebSession {
         Integer line = null;
         while (m.find()) line = Integer.parseInt(m.group(1));
         return line;
+    }
+
+    /**
+     * Assemble a program with the machine's assembler and put it in a fresh copy of the machine as loaded
+     * (memory from the machine file stays unless the program overwrites it). Clears history.
+     * {"ok":true,"listing":[{"line":N,"space":W,"address":A,"bytes":[...]}, ...]} or
+     * {"ok":false,"error":"...","line":N|null,"column":N|null}; on failure the current machine stays.
+     */
+    public String assemble(String source) {
+        if (base == null) return error("Load a machine first", null, null);
+        if (assembler == null) return error("This machine has no 'assembler' section", null, null);
+        Assembler.Program program;
+        try {
+            program = assembler.assemble(source);
+        } catch (Assembler.AsmError e) {
+            return error(e.getMessage(), e.line() > 0 ? e.line() : null, e.line() > 0 ? e.column() : null);
+        } catch (RuntimeException e) {
+            return error(e.getMessage() != null ? e.getMessage() : e.toString(), null, null);
+        }
+        CPU next = base.copy();
+        for (Assembler.Cell c : program.cells()) {
+            if (spaces != null && !spaces.containsKey(c.space())) {
+                return error("the program writes a " + c.space() + "-byte address, but cpu.spaces declares widths "
+                        + spaces.keySet(), null, null);
+            }
+            next.memory.write(address(c.space(), c.address(), next.getEndianness()), new Buffer(c.bytes()));
+        }
+        initial = next;
+        cpu = next.copy();
+        faultKind = faultMessage = null;
+        history.clear();
+        Json j = new Json().beginObject().key("ok").bool(true).key("listing").beginArray();
+        for (Assembler.Listing l : program.listing()) {
+            j.beginObject().key("line").num(l.line()).key("space").num(l.space()).key("address").num(l.address())
+                    .key("bytes").bytes(new Buffer(l.bytes())).endObject();
+        }
+        return j.endArray().endObject().toString();
+    }
+
+    private static String error(String message, Integer line, Integer column) {
+        Json j = new Json().beginObject().key("ok").bool(false).key("error").str(message).key("line");
+        if (line != null) j.num(line); else j.nul();
+        j.key("column");
+        if (column != null) j.num(column); else j.nul();
+        return j.endObject().toString();
+    }
+
+    /** A number as an address of the given width, in the CPU's byte order (BIG: most significant first). */
+    static Buffer address(int width, long value, Endianness e) {
+        byte[] b = new byte[width];
+        for (int i = 0; i < width; i++) {
+            byte v = (byte) (value >>> (8 * i));
+            b[e == Endianness.BIG ? width - 1 - i : i] = v;
+        }
+        return new Buffer(b);
     }
 
     public boolean isLoaded() {
@@ -175,6 +234,7 @@ public class WebSession {
         j.key("steps").str(cpu.getIteration().toString());
         j.key("undo").num(history.size());
         j.key("pc").str(pcReg);
+        j.key("hasAssembler").bool(assembler != null);
         j.key("atBoundary").bool(atBoundary());
         j.key("spaces");
         if (spaces == null) {
