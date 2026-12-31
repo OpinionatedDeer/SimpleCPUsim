@@ -575,3 +575,14 @@ dialog#definition::backdrop { background: rgba(35, 37, 46, 0.45); }
 .theme label + label span { border-left: 1px solid var(--rule); }
 .theme input:checked + span { background: var(--accent); color: var(--accent-ink); }
 .theme input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+/* Internal registers: a dense grid of name / value cells (lamps only for the programmer's registers) */
+.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 4px 6px; padding: 6px 0 4px; }
+.cell { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 3px 8px;
+  border-radius: 6px; background: color-mix(in srgb, var(--surface) 55%, transparent); }
+.cell-name { font-weight: 600; font-size: 13px; font-variation-settings: "wdth" 80; }
+.cell-val { font-family: var(--mono); font-size: 12px; font-variation-settings: "wdth" 85; }
+.cell.changed { background: var(--written-bg); box-shadow: inset 0 0 0 1px var(--written); }
+.cell.changed .cell-val { color: var(--changed); font-weight: 600; }
+/* Named-bit summary (F, FLAGS) wraps instead of pushing out of the panel */
+.reg-val .flagtext { white-space: normal; max-width: 15em; margin-left: auto; line-height: 1.35; }

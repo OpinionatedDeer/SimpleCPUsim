@@ -436,7 +436,7 @@ function registerRow(st, r, before) {
   }
 
   const flagText = names.size
-    ? `<span class="reg-dec">${[...names.entries()].sort((a, b) => b[0] - a[0])
+    ? `<span class="reg-dec flagtext">${[...names.entries()].sort((a, b) => b[0] - a[0])
       .map(([bit, name]) => `${esc(name)}=${(value >> BigInt(bit)) & 1n}`).join(' ')}</span>` : '';
   const raw = size > 1 ? `<span class="reg-raw">stored ${hexBytes(r.bytes)}</span>` : '';
   const dec = !names.size && size > 0 && size <= 16 ? `<span class="reg-dec">${value.toString()}</span>` : '';
@@ -447,6 +447,18 @@ function registerRow(st, r, before) {
   </div>`;
 }
 
+/** An internal register as a compact cell: name and value, marked when the last step changed it. */
+function internalCell(st, r, before) {
+  const changed = before && !sameBytes(before.bytes, r.bytes);
+  const value = r.bytes.length ? `${hexValue(r.bytes, st.endianness)}h` : 'empty';
+  const role = r.name === st.ir ? 'instruction register' : r.name === st.pc ? 'program counter'
+    : info && info.pcs.includes(r.name) ? 'fetch address' : '';
+  const title = [role, r.bytes.length === 1 ? '1 byte' : `${r.bytes.length} bytes`].filter(Boolean).join(', ');
+  return `<div class="cell${changed ? ' changed' : ''}" title="${esc(title)}"><span class="cell-name">${esc(r.name)}</span>`
+    + `<span class="cell-val${r.bytes.length ? '' : ' empty-reg'}">${value}</span>`
+    + `${changed ? '<span class="visually-hidden"> (changed)</span>' : ''}</div>`;
+}
+
 let showInternal = true;
 try { showInternal = localStorage.getItem(INTERNAL_KEY) !== 'no'; } catch { /* storage unavailable */ }
 
@@ -454,8 +466,8 @@ function renderRegisters(st) {
   const prevRegs = lastState && lastState.loaded ? new Map(lastState.registers.map(r => [r.name, r])) : new Map();
   let visible = '', hidden = '';
   for (const r of st.registers) {
-    const row = registerRow(st, r, prevRegs.get(r.name));
-    if (r.hidden) hidden += row; else visible += row;
+    if (r.hidden) hidden += internalCell(st, r, prevRegs.get(r.name));
+    else visible += registerRow(st, r, prevRegs.get(r.name));
   }
   els.registers.innerHTML = visible;
   els.internal.hidden = hidden === '';
