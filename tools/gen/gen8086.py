@@ -13,7 +13,7 @@ Design (docs/cpu/8086.md has the details, docs/cpu/8086-contract.md the rules bo
   works); PC holds CS * 16 + IP at every instruction boundary, for the listing.
 - Opcode lists are short: they call shared routines through IR dispatch. A call puts the continuation key
   in RETK and a routine key in IR (`Set IR [routine]`, `Append IR, X`); the routine ends with `Copy IR <- RETK`.
-  Routine keys start with bytes the 8086 doesn't use as opcodes (60..6D), so a lone 60 is still a decode fault.
+  Routine keys start with bytes the 8086 doesn't use as opcodes (60..6E), so a lone 60 is still a decode fault.
 - Prefixes (segment override, REP, LOCK) set hidden state and fetch the next byte into IR in the same
   list, so the prefixed instruction is one instruction. The fetch list `[]` resets that state.
 """
