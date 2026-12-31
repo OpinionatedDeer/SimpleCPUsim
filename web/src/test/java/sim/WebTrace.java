@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  * Prints a trace of the exported web API on the JVM. web/parity.mjs prints the same trace from
  * the TeaVM build; `./gradlew :web:parity` diffs them. Keep the two drivers in step.
  *
- * Input: the config directory. For each machine in config/index.json's "machines" lists (and each cut to a
+ * Input: the config directory. For each machine in config/index.json without programs (and each cut to a
  * third and two thirds of its lines): the load result, info, the state before and after every micro-op (up
  * to 300), the stepList counts after a reset, then the state after undoing everything. For each program
  * (with its group's machine): load, info, the assemble result, the state after each of up to 150
@@ -20,21 +20,29 @@ import java.util.regex.Pattern;
  */
 public class WebTrace {
 
-    private static final Pattern ENTRY = Pattern.compile("\"(machine|file)\"\\s*:\\s*\"([^\"]+)\"|\"([^\"]+\\.yaml)\"");
+    private static final Pattern ENTRY = Pattern.compile("\"(machine|program)\"\\s*:\\s*\"([^\"]+)\"");
 
     public static void main(String[] args) throws IOException {
         Path dir = Path.of(args[0]);
         String index = Files.readString(dir.resolve("index.json"));
         StringBuilder out = new StringBuilder();
-        String machine = null;
-        Matcher m = ENTRY.matcher(index);
+        // A machine with programs is traced through them; one without, on its own (as in config/index.json)
         List<String[]> programs = new ArrayList<>();
         List<String> machines = new ArrayList<>();
+        String machine = null;
+        boolean hasPrograms = false;
+        Matcher m = ENTRY.matcher(index);
         while (m.find()) {
-            if ("machine".equals(m.group(1))) machine = m.group(2);
-            else if ("file".equals(m.group(1))) programs.add(new String[]{machine, m.group(2)});
-            else if (m.group(3) != null) machines.add(m.group(3));
+            if (m.group(1).equals("machine")) {
+                if (machine != null && !hasPrograms) machines.add(machine);
+                machine = m.group(2);
+                hasPrograms = false;
+            } else {
+                programs.add(new String[]{machine, m.group(2)});
+                hasPrograms = true;
+            }
         }
+        if (machine != null && !hasPrograms) machines.add(machine);
         for (String f : machines) {
             String text = Files.readString(dir.resolve(f));
             String[] lines = text.split("\n", -1);

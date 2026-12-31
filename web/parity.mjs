@@ -33,8 +33,8 @@ function trace(label, text) {
   out += `undone ${undone} ${sim.state()}\n`;
 }
 
-const machines = index.groups.flatMap(g => g.machines || []);
-const programs = index.groups.flatMap(g => (g.programs || []).map(p => [g.machine, p.file]));
+const machines = index.machines.filter(m => !(m.programs && m.programs.length)).map(m => m.machine);
+const programs = index.machines.flatMap(m => (m.programs || []).map(p => [m.machine, p.program]));
 for (const f of machines) {
   const text = read(f);
   const lines = text.split('\n');

@@ -33,7 +33,8 @@ It does not implement any fix cpu. Instead, it provides a deterministic executio
 
 Try it in the browser: https://opinionateddeer.github.io/SimpleCPUsim/
 
-The page opens on an **Intel 8085** example program. Edit the assembly and press Assemble, then step through
+The page works in two steps: choose a **machine** (the Intel 8085, a tutorial machine, or your own .yaml), then a
+**program** for it (an example, a blank page, or your own .asm). It opens on the 8085. Assemble, then step through
 it one instruction or one micro-op at a time: the front panel shows the programmer's registers and, a row
 below, the internal ones the microcode uses (W, Z, TMP, MAR, ...); the listing marks the instruction running;
 memory is grouped into its address spaces (memory and I/O ports); undo and reset work at micro-op level.

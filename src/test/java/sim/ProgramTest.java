@@ -20,7 +20,7 @@ public class ProgramTest {
 
     static final Path CONFIG = Path.of("config");
     static final int STEP_LIMIT = 2_000_000;
-    private static final Pattern ENTRY = Pattern.compile("\"(machine|file)\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern ENTRY = Pattern.compile("\"(machine|program)\"\\s*:\\s*\"([^\"]+)\"");
     private static final Pattern MEM = Pattern.compile("\\[([^\\]]+)\\](?:@(\\d+))?=(\\S+)");
     private static final Pattern REG = Pattern.compile("([A-Za-z_][A-Za-z0-9_]*)=(\\S+)");
 

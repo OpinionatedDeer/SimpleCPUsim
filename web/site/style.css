@@ -1,27 +1,40 @@
-/* SimpleCPUsim web UI. One bold element: the register bank, drawn as a minicomputer
-   front panel (plum slab, amber lamps). Everything else stays quiet and dense. */
+/* SimpleCPUsim web UI. One bold element: the register bank, drawn as a minicomputer front panel
+   (midnight violet slab, red lamps). Everything else stays quiet and dense.
+   Palette: Racing Red #F62E28, Grapefruit Pink #F97B77, Vanilla Custard #F1E8B8, Pink Orchid #E0BAD7,
+   Vintage Grape #605770, Blackberry Cream #592941, Midnight Violet #320A28. */
 
 :root {
-  --paper: #EDEFF2;
-  --surface: #F8F9FA;
-  --ink: #1E1A24;
-  --muted: #5E5866;
-  --rule: #CBCDD3;
-  --accent: #6E3473;
-  --accent-ink: #FFFFFF;
-  --plum: #3E2343;
-  --plum-ink: #F3E6F1;
-  --plum-muted: #C4A9C3;
-  --plum-rule: #573A5C;
-  --lamp: #F2A93B;
-  --lamp-off: #5A4460;
-  --lamp-glow: rgba(242, 169, 59, 0.55);
-  --mark: #F6E2B3;
-  --mark-ink: #4A3200;
-  --fault: #B3261E;
-  --fault-bg: #FBE9E7;
-  --ok: #2E6B3F;
-  --focus: #1F6FEB;
+  --red: #F62E28;
+  --grapefruit: #F97B77;
+  --custard: #F1E8B8;
+  --orchid: #E0BAD7;
+  --grape: #605770;
+  --blackberry: #592941;
+  --midnight: #320A28;
+
+  --paper: var(--custard);
+  --surface: #FAF6E3;                 /* custard lifted toward white: editors and tables */
+  --ink: var(--midnight);
+  --muted: var(--grape);
+  --rule: #D6CBA0;                    /* custard darkened: hairlines on paper */
+  --accent: var(--blackberry);
+  --accent-ink: var(--custard);
+  --plum: var(--midnight);
+  --plum-ink: var(--custard);
+  --plum-muted: var(--orchid);
+  --plum-rule: var(--blackberry);
+  --lamp: var(--red);
+  --lamp-off: #57243F;
+  --lamp-glow: rgba(246, 46, 40, 0.6);
+  --mark: var(--orchid);              /* the row that is running now */
+  --mark-ink: var(--midnight);
+  --written: var(--grapefruit);       /* just changed */
+  --fault: #B3201B;                   /* racing red darkened for text on custard */
+  --fault-bg: #F8D9C7;
+  --ok: var(--blackberry);
+  --focus: var(--red);
+  --pressed: var(--grapefruit);
+  --pressed-ink: var(--midnight);
 
   --sans: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "Martian Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -32,50 +45,24 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --paper: #16131A;
-    --surface: #1F1B24;
-    --ink: #ECE7EF;
-    --muted: #A79FAE;
-    --rule: #38323F;
-    --accent: #C99BCB;
-    --accent-ink: #1E1A24;
-    --plum: #341D3A;
-    --plum-ink: #F3E6F1;
-    --plum-muted: #BFA2BE;
-    --plum-rule: #4D3253;
-    --lamp: #FFB547;
-    --lamp-off: #4E3855;
-    --mark: #4A3A1C;
-    --mark-ink: #FFE2A8;
-    --fault: #FF8A80;
-    --fault-bg: #3A1714;
-    --ok: #7FD195;
-    --focus: #6CA8FF;
+    --paper: var(--midnight);
+    --surface: #3D1232;
+    --ink: var(--custard);
+    --muted: var(--orchid);
+    --rule: var(--blackberry);
+    --accent: var(--grapefruit);
+    --accent-ink: var(--midnight);
+    --plum: #200619;
+    --plum-rule: #4A1F38;
+    --lamp-off: #4A1F38;
+    --mark: var(--blackberry);
+    --mark-ink: var(--custard);
+    --fault: var(--grapefruit);
+    --fault-bg: #4D1428;
+    --ok: var(--orchid);
+    --focus: var(--grapefruit);
     color-scheme: dark;
   }
-}
-
-:root[data-theme="dark"] {
-  --paper: #16131A;
-  --surface: #1F1B24;
-  --ink: #ECE7EF;
-  --muted: #A79FAE;
-  --rule: #38323F;
-  --accent: #C99BCB;
-  --accent-ink: #1E1A24;
-  --plum: #341D3A;
-  --plum-ink: #F3E6F1;
-  --plum-muted: #BFA2BE;
-  --plum-rule: #4D3253;
-  --lamp: #FFB547;
-  --lamp-off: #4E3855;
-  --mark: #4A3A1C;
-  --mark-ink: #FFE2A8;
-  --fault: #FF8A80;
-  --fault-bg: #3A1714;
-  --ok: #7FD195;
-  --focus: #6CA8FF;
-  color-scheme: dark;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -117,7 +104,7 @@ button {
 button:hover:not(:disabled) { border-color: var(--muted); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-button[aria-pressed="true"] { background: var(--lamp); color: #2A1A00; border-color: var(--lamp); }
+button[aria-pressed="true"] { background: var(--pressed); color: var(--pressed-ink); border-color: var(--pressed); }
 
 select {
   border: 1px solid var(--rule);
@@ -331,7 +318,7 @@ select {
 .lamp.changed { outline: 1.5px solid var(--plum-muted); outline-offset: 2px; }
 .reg-val { text-align: right; font-family: var(--mono); font-variation-settings: "wdth" 85; }
 .reg-hex { font-size: 15px; font-weight: 600; }
-.reg-hex.changed { color: var(--lamp); }
+.reg-hex.changed { color: var(--grapefruit); }
 .reg-dec, .reg-raw { display: block; color: var(--plum-muted); font-size: 11.5px; white-space: nowrap; }
 .empty-reg { color: var(--plum-muted); font-style: italic; }
 @media (max-width: 600px) {
@@ -382,26 +369,6 @@ select {
   white-space: nowrap;
 }
 
-/* ---------- editor tabs ---------- */
-.tabs { display: flex; gap: 0; border-bottom: 1px solid var(--rule); }
-.tabs [role="tab"] {
-  border: 0;
-  border-bottom: 3px solid transparent;
-  border-radius: 0;
-  background: none;
-  padding: 6px 14px 5px;
-  margin-bottom: -1px;
-  color: var(--muted);
-  font-size: 16px;
-  font-variation-settings: "wdth" 80;
-  font-weight: 700;
-}
-.tabs [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
-.tabs [role="tab"]:hover:not([aria-selected="true"]) { color: var(--ink); }
-.pane { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; }
-.pane[hidden] { display: none; }
-.pane-note { color: var(--muted); font-size: 14px; margin-right: auto; }
-
 /* ---------- front panel additions ---------- */
 .bank-head { display: flex; align-items: baseline; gap: 12px; }
 .bank-head h3 { margin-right: auto; }
@@ -420,9 +387,9 @@ select {
 .internal { margin-top: 10px; padding-top: 10px; border-top: 2px solid var(--plum-rule); }
 .internal .reg-name { font-size: 14px; color: var(--plum-muted); }
 .internal .lamp { width: 10px; height: 10px; }
-.internal .lamp.on { background: color-mix(in srgb, var(--lamp) 70%, var(--plum)); box-shadow: none; }
+.internal .lamp.on { background: var(--grapefruit); box-shadow: none; }
 .internal .reg-hex { font-size: 13.5px; font-weight: 500; }
-.internal .reg-hex.changed { color: var(--lamp); }
+.internal .reg-hex.changed { color: var(--grapefruit); }
 
 /* Named bits (flags): a letter under each lamp */
 .byte.named { gap: 6px; }
@@ -436,7 +403,7 @@ select {
 .listing .bytes { color: var(--muted); }
 .listing .src { width: 100%; }
 .listing tr.here td { background: var(--mark); color: var(--mark-ink); }
-.listing tr.here.next td { background: transparent; color: var(--ink); box-shadow: inset 0 -1px 0 var(--lamp), inset 0 1px 0 var(--lamp); }
+.listing tr.here.next td { background: transparent; color: var(--ink); box-shadow: inset 0 -1px 0 var(--written), inset 0 1px 0 var(--written); }
 .pc-lamp {
   position: absolute;
   left: 2px;
@@ -456,7 +423,7 @@ select {
 .space h4 { margin: 0; font-size: 14px; font-weight: 600; font-variation-settings: "wdth" 85; }
 .space-count { color: var(--muted); font-weight: 400; font-size: 13px; }
 .mem-scroll { max-height: 280px; }
-.tbl tr.written td:last-child { box-shadow: inset 3px 0 0 var(--lamp); }
+.tbl tr.written td:last-child { box-shadow: inset 3px 0 0 var(--written); }
 
 /* ---------- now running / microcode ---------- */
 .now-what, .mc-what { font-family: var(--mono); font-size: 12.5px; color: var(--accent); }
@@ -466,3 +433,65 @@ select {
 .mc-key { width: 11em; }
 .h-note { font-weight: 400; font-size: 12.5px; color: var(--muted); margin-left: 6px; }
 [hidden] { display: none !important; }
+
+/* ---------- header and the two-step setup ---------- */
+.top { justify-content: space-between; }
+.brand { display: flex; align-items: baseline; gap: 8px 16px; flex-wrap: wrap; }
+.tagline { flex: 0 1 auto; }
+button.quiet { background: transparent; }
+
+.setup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 36px;
+  padding: 10px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+}
+.step { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.step-no {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+  font-size: 12.5px;
+}
+.step-label { font-weight: 700; font-variation-settings: "wdth" 80; margin-right: 2px; }
+.step select { min-width: 15rem; }
+#step-program select:disabled { opacity: 0.7; }
+@media (max-width: 600px) { .setup { padding-left: 16px; padding-right: 16px; } .step select { min-width: 0; flex: 1 1 12rem; } }
+
+.editor-col .pane-note { margin: 0; }
+.editor.off textarea { color: var(--muted); }
+.editor.off { background: transparent; }
+
+/* ---------- the definition dialog ---------- */
+dialog#definition {
+  width: min(1100px, calc(100vw - 32px));
+  height: min(900px, calc(100vh - 32px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+}
+dialog#definition::backdrop { background: rgba(50, 10, 40, 0.55); }
+.def { display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 16px 20px; }
+.def .editor { flex: 1 1 auto; min-height: 200px; }
+.def .reference-body { max-height: 30vh; }
+
+/* ---------- machine internals, folded away ---------- */
+.internals { border-top: 1px solid var(--rule); padding-top: 10px; }
+.internals > summary { cursor: pointer; list-style-position: inside; }
+.internals > summary h3 { display: inline; }
+.internals h4 { margin: 0 0 6px; font-size: 14px; font-variation-settings: "wdth" 85; }
+.internals[open] > .split { margin-top: 10px; }
+.runbar .readout { margin: 0; }
+.internal .reg { padding: 4px 0; }
+.internal .reg-dec, .internal .reg-raw { display: none; }

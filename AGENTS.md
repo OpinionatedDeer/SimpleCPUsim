@@ -27,7 +27,7 @@ core to JS, `web/site/` is a static page, deployed to GitHub Pages by `.github/w
 - New test class: add a `runXTest` task in `build.gradle` and a target in `Makefile`.
 - YAML fixtures: `src/test/resources/<TestName>/`. Loader error cases use temp files (`LoaderTest`).
 - Test paths are relative to the repo root.
-- `config/index.json` is the UI's catalog: groups with a `machine` and `programs` (.asm), or tutorial `machines`.
+- `config/index.json` is the UI's catalog: `machines`, each with `name`, `group`, `machine` (YAML) and optional `programs` (.asm).
   `ProgramTest` runs every program and checks its `;!` lines (`A=3DH`, `[2000H]=3CH`, `[02H]@1=05H`, `halted`);
   `config/tutorial/*.yaml` are also checked by `ExampleTest` (listed in `config/tutorial/index.json`).
   Change web-facing behaviour -> run `make parity`.

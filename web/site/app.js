@@ -1,19 +1,27 @@
 // SimpleCPUsim web UI. The simulator is sim.js (the Java code compiled by TeaVM);
 // every call into it returns plain values or JSON strings (see sim.WebSession).
+//
+// The page works in two steps: (1) a machine, from the catalog or a .yaml file, then (2) a program for it,
+// from the machine's examples, a blank page or an .asm file. Either can change without the other.
 import * as sim from './sim.js';
 
 const $ = id => document.getElementById(id);
-const STORE_KEY = 'simplecpusim.session.v2';
+const STORE_KEY = 'simplecpusim.session.v3';
 const INTERNAL_KEY = 'simplecpusim.showInternal';
 const SPEEDS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];   // micro-ops per second
+const BLANK = '';           // program picker value for an empty program
+const OWN = '#own';         // picker value for the user's own text (from a file or edited)
 
 const els = {
-  examples: $('examples'), openFile: $('open-file'), fileInput: $('file-input'), download: $('download'), share: $('share'),
-  tabProgram: $('tab-program'), tabMachine: $('tab-machine'), paneProgram: $('pane-program'), paneMachine: $('pane-machine'),
+  machinePick: $('machine-pick'), openMachine: $('open-machine'), showDefinition: $('show-definition'), machineFile: $('machine-file'),
+  programPick: $('program-pick'), openProgram: $('open-program'), downloadProgram: $('download-program'), programFile: $('program-file'),
+  share: $('share'),
   asmNote: $('asm-note'), asmDirty: $('asm-dirty'), assemble: $('assemble'), asmError: $('asm-error'), asmErrorTitle: $('asm-error-title'),
+  asmSource: $('asm-source'), asmEditor: $('asm-editor'),
+  definition: $('definition'), closeDefinition: $('close-definition'), downloadMachine: $('download-machine'),
   load: $('load'), dirty: $('dirty'), loadError: $('load-error'), loadErrorTitle: $('load-error-title'), loadErrorText: $('load-error-text'),
   title: $('machine-title'), desc: $('machine-desc'), stale: $('stale'),
-  step: $('step'), stepInstr: $('step-instr'), stepList: $('step-list'), run: $('run'), speed: $('speed'), speedOut: $('speed-out'),
+  step: $('step'), stepInstr: $('step-instr'), run: $('run'), speed: $('speed'), speedOut: $('speed-out'),
   undo: $('undo'), reset: $('reset'), steps: $('steps'), cuState: $('cu-state'), status: $('status'),
   registers: $('registers'), internal: $('internal'), internalRegs: $('internal-regs'), toggleInternal: $('toggle-internal'),
   listingPanel: $('listing-panel'), listing: $('listing'), now: $('now'), flags: $('flags'), memory: $('memory'), microcode: $('microcode'),
@@ -104,7 +112,7 @@ function makeEditor(textarea, gutter, errLine, onSubmit, onInput) {
       onSubmit();
       return;
     }
-    if (e.key === 'Tab' && !escapeTab && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    if (e.key === 'Tab' && !escapeTab && !e.altKey && !e.ctrlKey && !e.metaKey && !textarea.readOnly) {
       e.preventDefault();
       const { selectionStart: s, selectionEnd: t, value } = textarea;
       if (e.shiftKey) {
@@ -140,41 +148,19 @@ function makeEditor(textarea, gutter, errLine, onSubmit, onInput) {
 }
 
 const machineEd = makeEditor($('source'), $('gutter'), $('err-line'), () => loadMachine(), () => { updateDirty(); save(); });
-const asmEd = makeEditor($('asm-source'), $('asm-gutter'), $('asm-err-line'), () => assembleProgram(), () => { updateDirty(); save(); });
+const asmEd = makeEditor(els.asmSource, $('asm-gutter'), $('asm-err-line'), () => assembleProgram(),
+  () => { markOwnProgram(); updateDirty(); save(); });
 
-let loadedText = null;      // machine text currently loaded
-let assembledText = null;   // program text currently assembled
+let loadedText = null;      // machine definition currently loaded
+let assembledText = null;   // program currently assembled
 let info = null;            // sim.info() of the loaded machine
-let listing = null;         // {source lines, entries} of the assembled program
-let selection = '';         // value of the example picker that the editors came from ('' = own work)
+let listing = null;         // {lines, entries} of the assembled program
+let machineSel = '';        // machine picker value: a catalog path, or OWN
+let programSel = BLANK;     // program picker value: a catalog path, BLANK, or OWN
 
 function updateDirty() {
   els.dirty.hidden = loadedText === null || machineEd.value === loadedText;
   els.asmDirty.hidden = assembledText === null || asmEd.value === assembledText;
-}
-
-// ---------- tabs ----------
-
-function showTab(name) {
-  const program = name === 'program';
-  els.tabProgram.setAttribute('aria-selected', String(program));
-  els.tabMachine.setAttribute('aria-selected', String(!program));
-  els.tabProgram.tabIndex = program ? 0 : -1;
-  els.tabMachine.tabIndex = program ? -1 : 0;
-  els.paneProgram.hidden = !program;
-  els.paneMachine.hidden = program;
-  (program ? asmEd : machineEd).refresh();
-}
-
-els.tabProgram.addEventListener('click', () => showTab('program'));
-els.tabMachine.addEventListener('click', () => showTab('machine'));
-for (const tab of [els.tabProgram, els.tabMachine]) {
-  tab.addEventListener('keydown', e => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const other = tab === els.tabProgram ? els.tabMachine : els.tabProgram;
-    showTab(other === els.tabProgram ? 'program' : 'machine');
-    other.focus();
-  });
 }
 
 // ---------- loading and assembling ----------
@@ -188,45 +174,47 @@ function showLoadError(message, line) {
   machineEd.setError(line);
 }
 
-/** Load the machine editor's text; then assemble the program again if the machine has an assembler. */
+/** Load the definition editor's text as the machine; then assemble the program for it, if it has an assembler. */
 function loadMachine() {
   stopRun();
   const text = machineEd.value;
   const result = guarded(() => JSON.parse(sim.load(text)));
-  if (!result) return;
-  if (result.ok) {
-    loadedText = text;
-    info = JSON.parse(sim.info());
-    machineEd.setError(null);
-    els.loadError.hidden = true;
-    els.stale.hidden = true;
-    lastState = null;
-    listing = null;
-    assembledText = null;
-    const st = readState();
-    if (st.hasAssembler && asmEd.value.trim() !== '') {
-      assembleProgram(true);
-    } else {
-      els.asmError.hidden = true;
-      asmEd.setError(null);
-      setStatus('Loaded. Step to run the first micro-op.', '');
-    }
-  } else {
+  if (!result) return false;
+  if (!result.ok) {
     showLoadError(result.error, result.line);
-    showTab('machine');
+    openDefinition();
     els.stale.hidden = !readState().loaded;
-    setStatus('', '');
+    setStatus('The machine definition has an error; the previous machine is still loaded.', '');
+    updateDirty();
+    render();
+    return false;
+  }
+  loadedText = text;
+  info = JSON.parse(sim.info());
+  machineEd.setError(null);
+  els.loadError.hidden = true;
+  els.stale.hidden = true;
+  lastState = null;
+  listing = null;
+  assembledText = null;
+  fillProgramPicker();
+  const st = readState();
+  if (st.hasAssembler && asmEd.value.trim() !== '') {
+    assembleProgram();
+  } else {
+    els.asmError.hidden = true;
+    asmEd.setError(null);
+    setStatus(st.hasAssembler ? 'Machine loaded. Write or choose a program, then Assemble.'
+      : 'Machine loaded. Step to run its first micro-op.', '');
   }
   updateDirty();
   render();
+  return true;
 }
 
 /** Assemble the program editor's text into a fresh copy of the loaded machine. */
-function assembleProgram(quiet) {
+function assembleProgram() {
   stopRun();
-  if (loadedText === null || machineEd.value !== loadedText) {
-    if (!quiet) { loadMachine(); return; }
-  }
   const text = asmEd.value;
   const result = guarded(() => JSON.parse(sim.assemble(text)));
   if (!result) return;
@@ -236,21 +224,34 @@ function assembleProgram(quiet) {
     els.asmError.hidden = true;
     asmEd.setError(null);
     lastState = null;
-    setStatus('Assembled. Step instruction runs one instruction; Step runs one micro-op.', '');
+    setStatus('Assembled. Step instruction runs one instruction; Step micro-op runs one micro-op.', '');
   } else {
     els.asmErrorTitle.textContent = result.line != null
       ? `Line ${result.line}${result.column ? `, column ${result.column}` : ''}: ${result.error}` : result.error;
     els.asmError.hidden = false;
     asmEd.setError(result.line);
-    showTab('program');
     setStatus('', '');
   }
   updateDirty();
   render();
 }
 
-els.load.addEventListener('click', loadMachine);
-els.assemble.addEventListener('click', () => assembleProgram(false));
+els.load.addEventListener('click', () => { if (loadMachine()) closeDefinition(); });
+els.assemble.addEventListener('click', assembleProgram);
+
+// ---------- the definition dialog ----------
+
+function openDefinition() {
+  if (!els.definition.open) els.definition.showModal();
+  machineEd.refresh();
+}
+
+function closeDefinition() {
+  if (els.definition.open) els.definition.close();
+}
+
+els.showDefinition.addEventListener('click', openDefinition);
+els.closeDefinition.addEventListener('click', closeDefinition);
 
 // ---------- running ----------
 
@@ -324,7 +325,6 @@ function setStatus(text, kind) {
 
 els.step.addEventListener('click', () => doStep(() => sim.step(1)));
 els.stepInstr.addEventListener('click', () => doStep(() => sim.stepInstruction()));
-els.stepList.addEventListener('click', () => doStep(() => sim.stepList()));
 els.run.addEventListener('click', () => (running ? stopRun() : startRun()));
 els.undo.addEventListener('click', () => {
   stopRun();
@@ -338,13 +338,13 @@ els.reset.addEventListener('click', () => {
   lastState = null;
   guarded(() => sim.reset());
   render();
-  setStatus('Reset to the start of the program.', '');
+  setStatus('Back to the start.', '');
 });
 els.speed.addEventListener('input', updateSpeedLabel);
 
 // Single-key shortcuts when no text field has focus
 document.addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || els.definition.open) return;
   const t = e.target;
   if (t instanceof HTMLTextAreaElement || t instanceof HTMLInputElement || t instanceof HTMLSelectElement) return;
   const button = { s: els.step, i: els.stepInstr, u: els.undo }[e.key.toLowerCase()];
@@ -357,17 +357,20 @@ function render() {
   const st = readState();
   shownState = st;
   const loaded = st.loaded;
-  els.step.disabled = els.stepInstr.disabled = els.stepList.disabled = els.run.disabled = !loaded || st.halted;
+  els.step.disabled = els.stepInstr.disabled = els.run.disabled = !loaded || st.halted;
   els.undo.disabled = !loaded || st.undo === 0;
   els.reset.disabled = !loaded;
-  els.assemble.disabled = !loaded || !st.hasAssembler;
-  els.asmNote.textContent = !loaded ? 'Load a machine first.'
-    : st.hasAssembler ? `Assembly for the ${st.name || 'loaded machine'}.`
-      : 'This machine has no assembler section; put its program in the machine’s memory: section.';
+  const canAssemble = loaded && st.hasAssembler;
+  els.assemble.disabled = !canAssemble;
+  els.asmSource.readOnly = loaded && !st.hasAssembler;
+  els.asmEditor.classList.toggle('off', loaded && !st.hasAssembler);
+  els.asmNote.textContent = !loaded ? 'Choose a machine first.'
+    : st.hasAssembler ? `Assembly for the ${st.name || 'loaded machine'}. Assemble puts it in memory and starts again.`
+      : `The ${st.name || 'machine'} has no assembler: its program is in the memory section of its definition.`;
 
   if (!loaded) {
     els.title.textContent = 'Nothing loaded';
-    els.desc.textContent = 'Pick an example, or write a machine and load it.';
+    els.desc.textContent = 'Choose a machine above, or open a .yaml file.';
     els.steps.textContent = '0';
     els.cuState.textContent = '';
     for (const k of ['registers', 'internalRegs', 'now', 'flags', 'memory', 'microcode', 'listing']) els[k].innerHTML = '';
@@ -402,12 +405,14 @@ function registerRow(st, r, before) {
   const value = toBig(r.bytes, st.endianness);
   const beforeValue = before ? toBig(before.bytes, st.endianness) : value;
   const changed = before && !sameBytes(before.bytes, r.bytes);
-  const role = r.name === st.ir ? 'instruction register'
+  const role = r.name === st.ir ? 'instruction'
     : r.name === st.pc ? 'program counter'
       : info && info.pcs.includes(r.name) ? 'fetch address' : '';
   const size = r.bytes.length;
-  const sub = [role, `${size} byte${size === 1 ? '' : 's'}${size !== r.declared ? ` (declared ${r.declared})` : ''}`]
-    .filter(Boolean).join(', ');
+  // Size only where it says something: wider than a byte, or grown past its declaration (IR)
+  const sizeText = r.declared === 0 ? (size ? `holds ${size} byte${size === 1 ? '' : 's'}` : '')
+    : size !== r.declared ? `${size} of ${r.declared} bytes` : size !== 1 ? `${size} bytes` : '';
+  const sub = [role, sizeText].filter(Boolean).join(', ');
   const names = new Map((r.bits || []).map(b => [b.bit, b.name]));
 
   let lamps = '';
@@ -574,8 +579,8 @@ function renderMemory(st) {
   const named = new Map((st.spaces || []).map(s => [s.width, s.name]));
   let html = '';
   for (const [w, cells] of [...groups.entries()].sort((a, b) => b[0] - a[0])) {
-    const title = named.get(w) || `${w}-byte addresses`;
-    html += `<div class="space"><h4>${esc(title)} <span class="space-count">${cells.length} cell${cells.length === 1 ? '' : 's'}</span></h4>`;
+    const title = groups.size > 1 ? `${esc(named.get(w) || `${w}-byte addresses`)} ` : '';
+    html += `<div class="space"><h4>${title}<span class="space-count">${cells.length} cell${cells.length === 1 ? '' : 's'}</span></h4>`;
     html += '<div class="scroll mem-scroll"><table class="tbl"><thead><tr><th scope="col">Address</th><th scope="col">Cell</th></tr></thead><tbody>';
     let hereRow = -1;
     cells.forEach(([addr, data], i) => {
@@ -629,144 +634,236 @@ function keepVisible(container, i) {
   else if (bottom > container.scrollTop + container.clientHeight) container.scrollTop = bottom - container.clientHeight;
 }
 
-// ---------- examples, files and links ----------
+// ---------- the catalog: machines, then programs ----------
 
-let catalog = { groups: [] };
+let catalog = { machines: [] };
 const texts = new Map();   // config path -> text
 
 async function fetchText(path) {
   if (!texts.has(path)) {
     const r = await fetch(`config/${path}`);
-    if (!r.ok) throw new Error(`${path}: ${r.status}`);
+    if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
     texts.set(path, await r.text());
   }
   return texts.get(path);
 }
 
+const entryOf = path => catalog.machines.find(m => m.machine === path);
+
 async function loadCatalog() {
   try {
     catalog = await (await fetch('config/index.json')).json();
-    const machines = catalog.groups.flatMap(g => g.machines || []);
-    await Promise.all(machines.map(fetchText));
-    els.examples.innerHTML = '<option value="">Choose an example…</option>';
-    for (const g of catalog.groups) {
-      const og = document.createElement('optgroup');
-      og.label = g.name;
-      for (const p of g.programs || []) og.appendChild(new Option(p.title, `p:${p.file}`));
-      for (const m of g.machines || []) {
-        const name = (texts.get(m).match(/^name:\s*(.+)$/m) || [, m])[1].trim();
-        og.appendChild(new Option(name, `m:${m}`));
-      }
-      els.examples.appendChild(og);
-    }
   } catch (e) {
-    els.examples.innerHTML = '<option value="">Examples unavailable</option>';
     console.error(e);
+    catalog = { machines: [] };
   }
+  fillMachinePicker();
 }
 
-const groupOf = programFile => catalog.groups.find(g => (g.programs || []).some(p => p.file === programFile));
-
-/** Are the editors' texts something we can replace without asking? */
-function pristine() {
-  const known = new Set(texts.values());
-  const m = machineEd.value, a = asmEd.value;
-  return (m.trim() === '' || known.has(m)) && (a.trim() === '' || known.has(a));
+function fillMachinePicker() {
+  els.machinePick.innerHTML = '';
+  const groups = new Map();
+  for (const m of catalog.machines) {
+    if (!groups.has(m.group)) groups.set(m.group, []);
+    groups.get(m.group).push(m);
+  }
+  for (const [name, list] of groups) {
+    const og = document.createElement('optgroup');
+    og.label = name || 'Machines';
+    for (const m of list) og.appendChild(new Option(m.name, m.machine));
+    els.machinePick.appendChild(og);
+  }
+  if (machineSel === OWN) els.machinePick.appendChild(new Option('Your machine', OWN));
+  if (catalog.machines.length === 0 && machineSel !== OWN) els.machinePick.appendChild(new Option('No machines found', ''));
+  els.machinePick.value = machineSel;
 }
 
-async function choose(value, ask) {
-  if (!value) return;
-  if (ask && !pristine() && !confirm('Replace what is in the editors? Download your work first if you want to keep it.')) {
-    els.examples.value = selection;
+function fillProgramPicker() {
+  const st = readState();
+  els.programPick.innerHTML = '';
+  if (!st.loaded || !st.hasAssembler) {
+    els.programPick.appendChild(new Option(st.loaded ? 'In the machine’s memory' : '—', BLANK));
+    els.programPick.disabled = true;
+    els.openProgram.disabled = els.downloadProgram.disabled = true;
     return;
   }
+  els.programPick.disabled = false;
+  els.openProgram.disabled = els.downloadProgram.disabled = false;
+  const entry = machineSel !== OWN ? entryOf(machineSel) : null;
+  if (entry && entry.programs && entry.programs.length) {
+    const og = document.createElement('optgroup');
+    og.label = 'Examples';
+    for (const p of entry.programs) og.appendChild(new Option(p.title, p.program));
+    els.programPick.appendChild(og);
+  }
+  els.programPick.appendChild(new Option('Blank program', BLANK));
+  if (programSel === OWN) els.programPick.appendChild(new Option('Your program', OWN));
+  els.programPick.value = programSel;
+  if (els.programPick.value !== programSel) els.programPick.value = BLANK;
+}
+
+/** Typing in the program editor makes it the user's own program. */
+function markOwnProgram() {
+  if (programSel === OWN) return;
+  const known = programSel !== BLANK && texts.get(programSel) === asmEd.value;
+  if (!known && asmEd.value.trim() !== '') {
+    programSel = OWN;
+    fillProgramPicker();
+  }
+}
+
+/** Can the program editor be replaced without asking? */
+function programIsDisposable() {
+  return programSel !== OWN || asmEd.value.trim() === '';
+}
+
+async function chooseMachine(path) {
+  if (!path || path === OWN) return;
+  let text;
   try {
-    if (value.startsWith('p:')) {
-      const file = value.slice(2);
-      const g = groupOf(file);
-      const [machine, program] = await Promise.all([fetchText(g.machine), fetchText(file)]);
-      machineEd.set(machine);
-      asmEd.set(program);
-      selection = value;
-      els.examples.value = value;
-      showTab('program');
-    } else {
-      machineEd.set(await fetchText(value.slice(2)));
-      asmEd.set('');
-      selection = value;
-      els.examples.value = value;
-      showTab('machine');
-    }
+    text = await fetchText(path);
   } catch (e) {
-    setStatus(`Could not fetch the example: ${e.message}`, 'fault');
+    setStatus(`Could not fetch the machine: ${e.message}`, 'fault');
+    els.machinePick.value = machineSel;
     return;
+  }
+  machineSel = path;
+  fillMachinePicker();
+  machineEd.set(text);
+  // A new machine gets its first example, unless the user has a program of their own in the editor
+  if (programIsDisposable()) {
+    const entry = entryOf(path);
+    const first = entry && entry.programs && entry.programs[0];
+    if (first) {
+      try {
+        asmEd.set(await fetchText(first.program));
+        programSel = first.program;
+      } catch {
+        asmEd.set('');
+        programSel = BLANK;
+      }
+    } else {
+      asmEd.set('');
+      programSel = BLANK;
+    }
   }
   history.replaceState(null, '', location.pathname + location.search);
-  save();
   loadMachine();
+  save();
 }
 
-els.examples.addEventListener('change', () => choose(els.examples.value, true));
-
-els.openFile.addEventListener('click', () => els.fileInput.click());
-els.fileInput.addEventListener('change', async () => {
-  const file = els.fileInput.files[0];
-  els.fileInput.value = '';
-  if (!file) return;
-  const text = await file.text();
-  if (/\.ya?ml$/i.test(file.name)) {
-    machineEd.set(text);
-    showTab('machine');
-    selection = '';
-    els.examples.value = '';
-    loadMachine();
-  } else {
-    asmEd.set(text);
-    showTab('program');
-    selection = '';
-    els.examples.value = '';
-    assembleProgram(false);
+async function chooseProgram(value) {
+  if (value === OWN) return;
+  if (!programIsDisposable() && !confirm('Replace your program? Download it first if you want to keep it.')) {
+    els.programPick.value = programSel;
+    return;
   }
+  if (value === BLANK) {
+    asmEd.set('');
+    programSel = BLANK;
+  } else {
+    try {
+      asmEd.set(await fetchText(value));
+    } catch (e) {
+      setStatus(`Could not fetch the program: ${e.message}`, 'fault');
+      els.programPick.value = programSel;
+      return;
+    }
+    programSel = value;
+  }
+  fillProgramPicker();
+  history.replaceState(null, '', location.pathname + location.search);
+  if (asmEd.value.trim() !== '') {
+    assembleProgram();
+  } else {
+    // A blank program: start the machine again with empty memory
+    guarded(() => sim.load(loadedText));
+    listing = null;
+    assembledText = '';
+    lastState = null;
+    render();
+    setStatus('Write a program, then Assemble.', '');
+  }
+  save();
+}
+
+els.machinePick.addEventListener('change', () => chooseMachine(els.machinePick.value));
+els.programPick.addEventListener('change', () => chooseProgram(els.programPick.value));
+
+// ---------- files ----------
+
+els.openMachine.addEventListener('click', () => els.machineFile.click());
+els.machineFile.addEventListener('change', async () => {
+  const file = els.machineFile.files[0];
+  els.machineFile.value = '';
+  if (!file) return;
+  machineEd.set(await file.text());
+  machineSel = OWN;
+  fillMachinePicker();
+  loadMachine();
   save();
 });
 
-els.download.addEventListener('click', () => {
-  const program = !els.paneProgram.hidden;
-  const text = program ? asmEd.value : machineEd.value;
-  let base = program ? (selection.startsWith('p:') ? selection.slice(2).split('/').pop().replace(/\.asm$/, '') : 'program')
-    : (machineEd.value.match(/^name:\s*(.+)$/m) || [, 'machine'])[1];
-  base = base.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'file';
+els.openProgram.addEventListener('click', () => els.programFile.click());
+els.programFile.addEventListener('change', async () => {
+  const file = els.programFile.files[0];
+  els.programFile.value = '';
+  if (!file) return;
+  if (!programIsDisposable() && !confirm('Replace your program? Download it first if you want to keep it.')) return;
+  asmEd.set(await file.text());
+  programSel = OWN;
+  fillProgramPicker();
+  assembleProgram();
+  save();
+});
+
+function download(text, name) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: `${base}.${program ? 'asm' : 'yaml'}` });
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const slug = s => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'file';
+
+els.downloadProgram.addEventListener('click', () => {
+  const base = programSel !== OWN && programSel !== BLANK ? programSel.split('/').pop().replace(/\.asm$/, '') : 'program';
+  download(asmEd.value, `${slug(base)}.asm`);
+});
+els.downloadMachine.addEventListener('click', () => {
+  download(machineEd.value, `${slug((machineEd.value.match(/^name:\s*(.+)$/m) || [, 'machine'])[1])}.yaml`);
 });
 
-/** What the page holds: the machine (by catalog path when unchanged) and the program. */
+// ---------- saving and links ----------
+
+/** What the page holds: each of machine and program by catalog path when unchanged, else as text. */
 function snapshot() {
-  const machinePath = selection.startsWith('p:') ? groupOf(selection.slice(2))?.machine
-    : selection.startsWith('m:') ? selection.slice(2) : null;
-  const m = machinePath && texts.get(machinePath) === machineEd.value ? { m: machinePath } : { y: machineEd.value };
-  return { ...m, a: asmEd.value, sel: selection };
+  const s = {};
+  if (machineSel !== OWN && texts.get(machineSel) === machineEd.value) s.m = machineSel; else s.y = machineEd.value;
+  if (programSel !== OWN && programSel !== BLANK && texts.get(programSel) === asmEd.value) s.p = programSel;
+  else s.a = asmEd.value;
+  return s;
 }
 
 async function restore(s) {
-  if (s.m) {
+  if (typeof s.m === 'string') {
     try { machineEd.set(await fetchText(s.m)); } catch { return false; }
+    machineSel = s.m;
   } else if (typeof s.y === 'string') {
     machineEd.set(s.y);
+    machineSel = OWN;
   } else {
     return false;
   }
-  asmEd.set(typeof s.a === 'string' ? s.a : '');
-  selection = typeof s.sel === 'string' ? s.sel : '';
-  // Know the example's own text, so an unchanged example can be replaced without asking
-  if (selection.startsWith('p:')) { try { await fetchText(selection.slice(2)); } catch { /* listed but missing */ } }
-  els.examples.value = selection;
-  if (els.examples.value !== selection) { selection = ''; els.examples.value = ''; }
-  showTab(asmEd.value.trim() ? 'program' : 'machine');
+  if (typeof s.p === 'string') {
+    try { asmEd.set(await fetchText(s.p)); programSel = s.p; } catch { asmEd.set(''); programSel = BLANK; }
+  } else {
+    asmEd.set(typeof s.a === 'string' ? s.a : '');
+    programSel = asmEd.value.trim() ? OWN : BLANK;
+  }
+  fillMachinePicker();
   return true;
 }
 
@@ -774,8 +871,8 @@ function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(snapshot())); } catch { /* storage unavailable */ }
 }
 
-// Links carry the page in the URL fragment: #z=<deflate-raw JSON, base64url> (or #t=<base64url> without CompressionStream).
-// Older links held only a machine's YAML; they still open.
+// Links carry the page in the URL fragment: #z=<deflate-raw JSON, base64url> (or #t=<base64url> without
+// CompressionStream). Older links held only a machine's YAML; they still open.
 const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64url = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 
@@ -808,7 +905,7 @@ els.share.addEventListener('click', async () => {
     const url = `${location.origin}${location.pathname}#${frag}`;
     history.replaceState(null, '', `#${frag}`);
     await navigator.clipboard.writeText(url);
-    setStatus('Link copied. It holds the program and the machine as they are in the editors.', '');
+    setStatus('Link copied. It holds the machine and the program as they are now.', '');
   } catch (e) {
     setStatus('Could not copy the link; the address bar now holds it instead.', '');
   }
@@ -836,9 +933,8 @@ async function start() {
     loadMachine();
     return;
   }
-  const first = catalog.groups.find(g => g.programs && g.programs.length);
-  if (first) await choose(`p:${first.programs[0].file}`, false);
-  else render();
+  if (catalog.machines.length) await chooseMachine(catalog.machines[0].machine);
+  else { fillProgramPicker(); render(); }
 }
 
 start();
