@@ -1,40 +1,57 @@
-/* SimpleCPUsim web UI. One bold element: the register bank, drawn as a minicomputer front panel
-   (midnight violet slab, red lamps). Everything else stays quiet and dense.
-   Palette: Racing Red #F62E28, Grapefruit Pink #F97B77, Vanilla Custard #F1E8B8, Pink Orchid #E0BAD7,
-   Vintage Grape #605770, Blackberry Cream #592941, Midnight Violet #320A28. */
+/* SimpleCPUsim web UI, "google calendar pastel": five pastel tints that each mark one role, with deep
+   shades of the same hues for text, buttons and lit lamps (the pastels themselves are too light to read).
+     mint     #DEF2D9  choosing: the machine / program setup bar
+     sky      #D9EBF2  the programmer's registers (the front panel)
+     lavender #E2DAF2  the microcode's side: internal registers, the line running now
+     peach    #FCE2D4  just changed: written memory, new values
+     rose     #F2D9DE  faults and errors */
 
 :root {
-  --red: #F62E28;
-  --grapefruit: #F97B77;
-  --custard: #F1E8B8;
-  --orchid: #E0BAD7;
-  --grape: #605770;
-  --blackberry: #592941;
-  --midnight: #320A28;
+  --mint: #DEF2D9;
+  --sky: #D9EBF2;
+  --lavender: #E2DAF2;
+  --peach: #FCE2D4;
+  --rose: #F2D9DE;
 
-  --paper: var(--custard);
-  --surface: #FAF6E3;                 /* custard lifted toward white: editors and tables */
-  --ink: var(--midnight);
-  --muted: var(--grape);
-  --rule: #D6CBA0;                    /* custard darkened: hairlines on paper */
-  --accent: var(--blackberry);
-  --accent-ink: var(--custard);
-  --plum: var(--midnight);
-  --plum-ink: var(--custard);
-  --plum-muted: var(--orchid);
-  --plum-rule: var(--blackberry);
-  --lamp: var(--red);
-  --lamp-off: #57243F;
-  --lamp-glow: rgba(246, 46, 40, 0.6);
-  --mark: var(--orchid);              /* the row that is running now */
-  --mark-ink: var(--midnight);
-  --written: var(--grapefruit);       /* just changed */
-  --fault: #B3201B;                   /* racing red darkened for text on custard */
-  --fault-bg: #F8D9C7;
-  --ok: var(--blackberry);
-  --focus: var(--red);
-  --pressed: var(--grapefruit);
-  --pressed-ink: var(--midnight);
+  --mint-deep: #2F6B3A;
+  --sky-deep: #1F5A75;
+  --lavender-deep: #4E3F86;
+  --peach-deep: #A94C1F;
+  --rose-deep: #A3283F;
+
+  --paper: #FBFBFD;
+  --surface: #FFFFFF;
+  --ink: #23252E;
+  --muted: #5E6170;
+  --rule: #E3E3EB;
+  --accent: var(--lavender-deep);
+  --accent-ink: #FFFFFF;
+
+  --plum: var(--sky);                 /* the register panel */
+  --plum-ink: #16313E;
+  --plum-muted: #4C6876;
+  --plum-rule: #C2DCE6;
+  --lamp: #2F86B2;
+  --lamp-off: #F4FAFC;
+  --lamp-glow: rgba(47, 134, 178, 0.35);
+  --lamp-edge: #B5D2DE;
+  --inner: var(--lavender);           /* internal registers */
+  --inner-rule: #D0C5EA;
+  --inner-lamp: #7E6BC0;
+
+  --mark: var(--lavender);
+  --mark-ink: #2D2450;
+  --written: #E0895C;
+  --written-bg: var(--peach);
+  --changed: var(--peach-deep);
+  --fault: var(--rose-deep);
+  --fault-bg: var(--rose);
+  --ok: var(--mint-deep);
+  --focus: var(--sky-deep);
+  --pressed: var(--peach);
+  --pressed-ink: #5A2810;
+  --setup: var(--mint);
+  --step-no: var(--mint-deep);
 
   --sans: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "Martian Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -45,22 +62,37 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --paper: var(--midnight);
-    --surface: #3D1232;
-    --ink: var(--custard);
-    --muted: var(--orchid);
-    --rule: var(--blackberry);
-    --accent: var(--grapefruit);
-    --accent-ink: var(--midnight);
-    --plum: #200619;
-    --plum-rule: #4A1F38;
-    --lamp-off: #4A1F38;
-    --mark: var(--blackberry);
-    --mark-ink: var(--custard);
-    --fault: var(--grapefruit);
-    --fault-bg: #4D1428;
-    --ok: var(--orchid);
-    --focus: var(--grapefruit);
+    --paper: #1B1C22;
+    --surface: #23242C;
+    --ink: #ECEDF3;
+    --muted: #A9ACBB;
+    --rule: #363845;
+    --accent: var(--lavender);
+    --accent-ink: #231B3D;
+    --plum: #1C2C34;
+    --plum-ink: #E3F1F6;
+    --plum-muted: #9DBBC8;
+    --plum-rule: #2C424D;
+    --lamp: #7FC3E4;
+    --lamp-off: #24363F;
+    --lamp-edge: #345360;
+    --lamp-glow: rgba(127, 195, 228, 0.35);
+    --inner: #25213A;
+    --inner-rule: #39325A;
+    --inner-lamp: #B7A8E8;
+    --mark: #3A3160;
+    --mark-ink: #EEE8FF;
+    --written: #E8A27E;
+    --written-bg: #3A2A21;
+    --changed: #F4B998;
+    --fault: #F2A7B6;
+    --fault-bg: #3D2128;
+    --ok: #A8DBA0;
+    --focus: #7FC3E4;
+    --pressed: #5A3422;
+    --pressed-ink: #FCE2D4;
+    --setup: #1F2B21;
+    --step-no: #A8DBA0;
     color-scheme: dark;
   }
 }
@@ -94,7 +126,7 @@ button, select, input { font: inherit; color: inherit; }
 button {
   border: 1px solid var(--rule);
   background: var(--surface);
-  border-radius: 4px;
+  border-radius: 7px;
   padding: 6px 12px;
   min-height: 34px;
   cursor: pointer;
@@ -109,7 +141,7 @@ button[aria-pressed="true"] { background: var(--pressed); color: var(--pressed-i
 select {
   border: 1px solid var(--rule);
   background: var(--surface);
-  border-radius: 4px;
+  border-radius: 7px;
   padding: 5px 8px;
   min-height: 34px;
   max-width: 100%;
@@ -183,7 +215,7 @@ select {
   min-height: 240px;
   display: flex;
   border: 1px solid var(--rule);
-  border-radius: 4px;
+  border-radius: 8px;
   background: var(--surface);
   overflow: hidden;
 }
@@ -288,7 +320,7 @@ select {
 .bank {
   background: var(--plum);
   color: var(--plum-ink);
-  border-radius: 6px;
+  border-radius: 10px;
   padding: 14px 16px 10px;
 }
 .bank h3 { color: var(--plum-muted); }
@@ -312,13 +344,14 @@ select {
   height: 12px;
   border-radius: 50%;
   background: var(--lamp-off);
+  border: 1px solid var(--lamp-edge);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
 }
-.lamp.on { background: var(--lamp); box-shadow: 0 0 6px var(--lamp-glow); }
-.lamp.changed { outline: 1.5px solid var(--plum-muted); outline-offset: 2px; }
+.lamp.on { background: var(--lamp); border-color: var(--lamp); box-shadow: 0 0 0 2px var(--lamp-glow); }
+.lamp.changed { outline: 2px solid var(--written); outline-offset: 2px; }
 .reg-val { text-align: right; font-family: var(--mono); font-variation-settings: "wdth" 85; }
 .reg-hex { font-size: 15px; font-weight: 600; }
-.reg-hex.changed { color: var(--grapefruit); }
+.reg-hex.changed { color: var(--changed); }
 .reg-dec, .reg-raw { display: block; color: var(--plum-muted); font-size: 11.5px; white-space: nowrap; }
 .empty-reg { color: var(--plum-muted); font-style: italic; }
 @media (max-width: 600px) {
@@ -338,7 +371,7 @@ select {
 .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 5px; border-radius: 3px; background: var(--accent); color: var(--accent-ink); margin-left: 6px; vertical-align: 1px; }
 
 .flag-lamp { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--rule); vertical-align: -1px; margin-right: 6px; }
-.flag-lamp.on { background: var(--lamp); box-shadow: 0 0 5px var(--lamp-glow); }
+.flag-lamp.on { background: var(--lamp); }
 .flag-name { white-space: nowrap; }
 .flag-expr { overflow-wrap: anywhere; color: var(--muted); }
 
@@ -384,12 +417,13 @@ select {
 .bank-toggle:hover:not(:disabled) { border-color: var(--plum-muted); }
 /* Internal registers: the same panel, a step down. Their lamps glow less, so the programmer's
    registers stay the ones that catch the eye. */
-.internal { margin-top: 10px; padding-top: 10px; border-top: 2px solid var(--plum-rule); }
+.internal { margin-top: 12px; padding: 10px 14px 6px; background: var(--inner); border-radius: 8px; }
+.internal .reg { border-top-color: var(--inner-rule); }
 .internal .reg-name { font-size: 14px; color: var(--plum-muted); }
 .internal .lamp { width: 10px; height: 10px; }
-.internal .lamp.on { background: var(--grapefruit); box-shadow: none; }
+.internal .lamp.on { background: var(--inner-lamp); border-color: var(--inner-lamp); box-shadow: none; }
 .internal .reg-hex { font-size: 13.5px; font-weight: 500; }
-.internal .reg-hex.changed { color: var(--grapefruit); }
+.internal .reg-hex.changed { color: var(--changed); }
 
 /* Named bits (flags): a letter under each lamp */
 .byte.named { gap: 6px; }
@@ -412,10 +446,9 @@ select {
   height: 9px;
   margin-top: -4.5px;
   border-radius: 50%;
-  background: var(--lamp);
-  box-shadow: 0 0 5px var(--lamp-glow);
+  background: var(--lavender-deep);
 }
-.listing tr.here.next .pc-lamp { background: transparent; box-shadow: inset 0 0 0 2px var(--lamp); }
+.listing tr.here.next .pc-lamp { background: transparent; box-shadow: inset 0 0 0 2px var(--written); }
 
 /* ---------- memory spaces ---------- */
 .space { display: grid; gap: 4px; }
@@ -423,6 +456,7 @@ select {
 .space h4 { margin: 0; font-size: 14px; font-weight: 600; font-variation-settings: "wdth" 85; }
 .space-count { color: var(--muted); font-weight: 400; font-size: 13px; }
 .mem-scroll { max-height: 280px; }
+.tbl tr.written td { background: var(--written-bg); }
 .tbl tr.written td:last-child { box-shadow: inset 3px 0 0 var(--written); }
 
 /* ---------- now running / microcode ---------- */
@@ -445,7 +479,7 @@ button.quiet { background: transparent; }
   flex-wrap: wrap;
   gap: 10px 36px;
   padding: 10px 20px;
-  background: var(--surface);
+  background: var(--setup);
   border-bottom: 1px solid var(--rule);
 }
 .step { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -455,8 +489,8 @@ button.quiet { background: transparent; }
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--step-no);
+  color: var(--paper);
   font-weight: 700;
   font-size: 12.5px;
 }
@@ -481,7 +515,7 @@ dialog#definition {
   background: var(--paper);
   color: var(--ink);
 }
-dialog#definition::backdrop { background: rgba(50, 10, 40, 0.55); }
+dialog#definition::backdrop { background: rgba(35, 37, 46, 0.45); }
 .def { display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 16px 20px; }
 .def .editor { flex: 1 1 auto; min-height: 200px; }
 .def .reference-body { max-height: 30vh; }
