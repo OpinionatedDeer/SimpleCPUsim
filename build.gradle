@@ -150,6 +150,12 @@ task(runRef8086Test, dependsOn: 'testClasses', type: JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
 }
 
+task(runDiff8086Test, dependsOn: 'testClasses', type: JavaExec) {
+    mainClass = 'sim.Diff8086Test'
+    classpath = sourceSets.test.runtimeClasspath
+    if (project.hasProperty('diffArgs')) args project.property('diffArgs').split(' ')
+}
+
 task(runProgramTest, dependsOn: 'testClasses', type: JavaExec) {
     mainClass = 'sim.ProgramTest'
     classpath = sourceSets.test.runtimeClasspath

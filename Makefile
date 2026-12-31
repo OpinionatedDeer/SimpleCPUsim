@@ -1,7 +1,7 @@
 .PHONY: all test clean test-all parity site serve gen checkGenerated \
         runBufferTest runMemoryTest runRegistersTest runYamlTest \
         runMicroOpTest runControlUnitTest runCPUTest runFlagTest runLoaderTest \
-        runYamlUtilTest runE2ETest runMachineLoaderTest runExampleTest runWebSessionTest runDataOpTest runAssemblerTest runRef8085Test runDiff8085Test runRef8086Test runProgramTest
+        runYamlUtilTest runE2ETest runMachineLoaderTest runExampleTest runWebSessionTest runDataOpTest runAssemblerTest runRef8085Test runDiff8085Test runRef8086Test runDiff8086Test runProgramTest
 
 GRADLE := ./gradlew
 
@@ -84,6 +84,9 @@ runDiff8085Test:
 
 runRef8086Test:
 	$(GRADLE) runRef8086Test
+
+runDiff8086Test:
+	$(GRADLE) runDiff8086Test
 
 runProgramTest:
 	$(GRADLE) runProgramTest
