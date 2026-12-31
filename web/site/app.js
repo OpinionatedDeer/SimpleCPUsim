@@ -4,6 +4,7 @@
 // The page works in two steps: (1) a machine, from the catalog or a .yaml file, then (2) a program for it,
 // from the machine's examples, a blank page or an .asm file. Either can change without the other.
 import * as sim from './sim.js';
+import './theme.js';
 
 const $ = id => document.getElementById(id);
 const STORE_KEY = 'simplecpusim.session.v3';
@@ -921,24 +922,6 @@ els.share.addEventListener('click', async () => {
   } catch (e) {
     setStatus('Could not copy the link; the address bar now holds it instead.', '');
   }
-});
-
-// ---------- theme ----------
-
-const THEME_KEY = 'simplecpusim.theme';
-
-function applyTheme(t) {
-  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
-  else delete document.documentElement.dataset.theme;   // auto: follow the system
-  for (const input of document.querySelectorAll('#theme input')) input.checked = input.value === (t || 'auto');
-}
-
-let savedTheme = 'auto';
-try { savedTheme = localStorage.getItem(THEME_KEY) || 'auto'; } catch { /* storage unavailable */ }
-applyTheme(savedTheme);
-document.getElementById('theme').addEventListener('change', e => {
-  applyTheme(e.target.value);
-  try { localStorage.setItem(THEME_KEY, e.target.value); } catch { /* storage unavailable */ }
 });
 
 // ---------- start ----------
