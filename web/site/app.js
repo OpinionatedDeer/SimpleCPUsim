@@ -242,14 +242,29 @@ els.assemble.addEventListener('click', assembleProgram);
 
 // ---------- the definition dialog ----------
 
+// Not modal: the docs panel beside it stays readable and scrollable while you edit
 function openDefinition() {
-  if (!els.definition.open) els.definition.showModal();
+  if (!els.definition.open) els.definition.show();
   machineEd.refresh();
+  $('source').setSelectionRange(0, 0);
+  $('source').focus({ preventScroll: true });
 }
 
 function closeDefinition() {
   if (els.definition.open) els.definition.close();
 }
+
+els.definition.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !e.defaultPrevented) {
+    // Esc first lets Tab leave the editor; a second Esc (or Esc outside the editor) closes
+    if (e.target === $('source') && !escClose) { escClose = true; return; }
+    closeDefinition();
+    els.showDefinition.focus();
+  } else {
+    escClose = false;
+  }
+});
+let escClose = false;
 
 els.showDefinition.addEventListener('click', openDefinition);
 els.closeDefinition.addEventListener('click', closeDefinition);
@@ -345,6 +360,11 @@ els.speed.addEventListener('input', updateSpeedLabel);
 
 // Single-key shortcuts when no text field has focus
 document.addEventListener('keydown', e => {
+  if (e.key === '?' && !(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement)) {
+    e.preventDefault();
+    toggleDocs();
+    return;
+  }
   if (e.ctrlKey || e.metaKey || e.altKey || els.definition.open) return;
   const t = e.target;
   if (t instanceof HTMLTextAreaElement || t instanceof HTMLInputElement || t instanceof HTMLSelectElement) return;
@@ -923,6 +943,105 @@ els.share.addEventListener('click', async () => {
     setStatus('Could not copy the link; the address bar now holds it instead.', '');
   }
 });
+
+// ---------- the docs panel ----------
+// docs.html is the single source: its <main class="doc"> is loaded into the panel on first open, with its
+// ids prefixed so they can't clash with the simulator's own.
+
+const DOCS_OPEN_KEY = 'simplecpusim.docsOpen';
+const DOCS_WIDTH_KEY = 'simplecpusim.docsWidth';
+const docsPanel = $('docs-panel'), docsBody = $('docs-body'), docsToggle = $('docs-toggle'), docsJump = $('docs-jump');
+let docsLoaded = false;
+
+async function loadDocs() {
+  if (docsLoaded) return;
+  docsLoaded = true;
+  try {
+    const html = await (await fetch('docs.html')).text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const main = doc.querySelector('main.doc');
+    for (const el of main.querySelectorAll('[id]')) el.id = `doc-${el.id}`;
+    for (const a of main.querySelectorAll('a[href^="#"]')) a.setAttribute('href', `#doc-${a.getAttribute('href').slice(1)}`);
+    for (const h of main.querySelectorAll('h2')) h.outerHTML = `<h3 class="doc-h">${h.innerHTML}</h3>`;
+    docsBody.replaceChildren(...main.childNodes);
+    for (const sec of docsBody.querySelectorAll('section[id]')) {
+      const title = sec.querySelector('.doc-h');
+      if (title) docsJump.appendChild(new Option(title.textContent, sec.id));
+    }
+  } catch (e) {
+    docsLoaded = false;
+    docsBody.innerHTML = '<p class="placeholder">The docs could not be loaded. Open them in their own tab instead.</p>';
+    console.error(e);
+  }
+}
+
+function showDocsSection(id) {
+  const target = id && document.getElementById(id);
+  if (target && docsBody.contains(target)) docsBody.scrollTop = target.offsetTop - docsBody.offsetTop - 8;
+}
+
+function setDocsOpen(open) {
+  docsPanel.hidden = !open;
+  document.body.classList.toggle('docs-open', open);
+  docsToggle.setAttribute('aria-expanded', String(open));
+  docsToggle.setAttribute('aria-pressed', String(open));
+  try { localStorage.setItem(DOCS_OPEN_KEY, open ? 'yes' : 'no'); } catch { /* storage unavailable */ }
+  if (open) loadDocs();
+  // The editors' gutters line up with their text again at the new width
+  asmEd.refresh();
+  machineEd.refresh();
+}
+
+function toggleDocs() {
+  setDocsOpen(docsPanel.hidden);
+  if (!docsPanel.hidden) $('docs-close').focus();
+}
+
+docsToggle.addEventListener('click', toggleDocs);
+$('docs-close').addEventListener('click', () => { setDocsOpen(false); docsToggle.focus(); });
+docsJump.addEventListener('change', () => { showDocsSection(docsJump.value); docsJump.value = ''; });
+docsBody.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="#doc-"]');
+  if (!a) return;
+  e.preventDefault();
+  showDocsSection(a.getAttribute('href').slice(1));
+});
+docsPanel.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { setDocsOpen(false); docsToggle.focus(); }
+});
+
+// Width: drag the left edge, or use the arrow keys on it; remembered between visits
+function setDocsWidth(px) {
+  const w = Math.round(Math.min(Math.max(px, 300), window.innerWidth * 0.7));
+  document.documentElement.style.setProperty('--docs-w', `${w}px`);
+  try { localStorage.setItem(DOCS_WIDTH_KEY, String(w)); } catch { /* storage unavailable */ }
+}
+
+const resizer = $('docs-resize');
+resizer.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  resizer.setPointerCapture(e.pointerId);
+  const move = ev => setDocsWidth(window.innerWidth - ev.clientX);
+  const up = () => {
+    resizer.removeEventListener('pointermove', move);
+    resizer.removeEventListener('pointerup', up);
+    asmEd.refresh();
+    machineEd.refresh();
+  };
+  resizer.addEventListener('pointermove', move);
+  resizer.addEventListener('pointerup', up);
+});
+resizer.addEventListener('keydown', e => {
+  const w = docsPanel.getBoundingClientRect().width;
+  if (e.key === 'ArrowLeft') { e.preventDefault(); setDocsWidth(w + 32); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); setDocsWidth(w - 32); }
+});
+
+try {
+  const w = Number(localStorage.getItem(DOCS_WIDTH_KEY));
+  if (w) setDocsWidth(w);
+  if (localStorage.getItem(DOCS_OPEN_KEY) === 'yes') setDocsOpen(true);
+} catch { /* storage unavailable */ }
 
 // ---------- start ----------
 

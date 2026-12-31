@@ -551,7 +551,15 @@ dialog#definition {
   background: var(--paper);
   color: var(--ink);
 }
-dialog#definition::backdrop { background: rgba(35, 37, 46, 0.45); }
+/* Shown without a backdrop (not modal), over the simulator but beside the docs panel */
+dialog#definition[open] {
+  position: fixed;
+  inset: 16px;
+  margin: 0 auto;
+  z-index: 20;
+  box-shadow: 0 12px 40px rgba(35, 37, 46, 0.25);
+}
+body.docs-open dialog#definition[open] { right: calc(var(--docs-w) + 16px); width: auto; }
 .def { display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 16px 20px; }
 .def .editor { flex: 1 1 auto; min-height: 200px; }
 .def .reference-body { max-height: 30vh; }
@@ -633,4 +641,60 @@ body.docs { height: auto; overflow: visible; display: block; }
   .toc { position: static; }
   .doc .defs { grid-template-columns: 1fr; gap: 2px; }
   .doc .defs dd { margin-bottom: 8px; }
+}
+
+/* ---------- docs side panel ---------- */
+:root { --docs-w: 440px; }
+.docs-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--docs-w);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border-left: 1px solid var(--rule);
+  box-shadow: -6px 0 24px rgba(35, 37, 46, 0.08);
+}
+body.docs-open { padding-right: var(--docs-w); }
+.docs-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px 10px 18px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--mark);
+  color: var(--mark-ink);
+}
+.docs-head h2 { margin-right: auto; font-size: 17px; }
+.docs-head select { min-height: 30px; padding: 3px 6px; max-width: 11rem; }
+.docs-head button { min-height: 30px; padding: 3px 10px; }
+.nav-link.small { font-size: 13.5px; color: inherit; }
+.docs-body { flex: 1 1 auto; overflow: auto; padding: 14px 18px 40px; font-size: 14.5px; line-height: 1.55; position: relative; }
+.docs-body section { padding-bottom: 18px; margin-bottom: 18px; }
+.docs-body .doc-h { font-size: 18px; margin: 0 0 8px; }
+.docs-body h3:not(.doc-h) { font-size: 15px; margin: 14px 0 6px; }
+.docs-body .defs { grid-template-columns: 1fr; gap: 2px; }
+.docs-body .defs dd { margin-bottom: 8px; }
+.docs-body pre code { font-size: 12px; }
+.docs-body .tbl.ref { font-size: 13.5px; }
+.docs-body .tbl.ref td:first-child { white-space: normal; }
+.docs-resize {
+  position: absolute;
+  left: -4px;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 1;
+}
+.docs-resize:hover, .docs-resize:focus-visible { background: color-mix(in srgb, var(--lavender-deep) 35%, transparent); outline: none; }
+#docs-toggle[aria-pressed="true"] { background: var(--mark); color: var(--mark-ink); border-color: var(--mark); }
+/* Phones: the panel covers the page (there's no room beside it) */
+@media (max-width: 900px) {
+  .docs-panel { width: 100vw; }
+  body.docs-open { padding-right: 0; }
+  .docs-resize { display: none; }
 }

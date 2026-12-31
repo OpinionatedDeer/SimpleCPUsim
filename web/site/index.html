@@ -26,7 +26,7 @@
       <p class="tagline">CPUs defined in YAML, run one micro-op at a time.</p>
     </div>
     <div class="top-end">
-      <a class="nav-link" href="docs.html">Docs</a>
+      <button type="button" id="docs-toggle" class="quiet" aria-expanded="false" aria-controls="docs-panel" title="Docs beside the simulator (?)">Docs</button>
       <fieldset class="theme" id="theme">
         <legend class="visually-hidden">Theme</legend>
         <label><input type="radio" name="theme" value="light"><span>Light</span></label>
@@ -163,6 +163,19 @@
       </footer>
     </section>
   </main>
+
+  <aside id="docs-panel" class="docs-panel" aria-labelledby="docs-panel-title" hidden>
+    <div class="docs-resize" id="docs-resize" role="separator" aria-orientation="vertical" aria-label="Resize the docs panel"
+         tabindex="0" aria-controls="docs-panel"></div>
+    <div class="docs-head">
+      <h2 id="docs-panel-title">Docs</h2>
+      <label class="visually-hidden" for="docs-jump">Go to section</label>
+      <select id="docs-jump"><option value="">Go to…</option></select>
+      <a class="nav-link small" href="docs.html" target="_blank" rel="noopener">Own tab</a>
+      <button type="button" id="docs-close" class="quiet" aria-label="Close the docs">Close</button>
+    </div>
+    <div class="docs-body doc" id="docs-body"><p class="placeholder">Loading the docs…</p></div>
+  </aside>
 
   <dialog id="definition" aria-labelledby="def-title">
     <div class="def">
