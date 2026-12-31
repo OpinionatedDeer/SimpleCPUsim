@@ -1,0 +1,236 @@
+# Not an 8086: seven 8086 opcodes with the 8086 register names, address spaces, fetch from CS:IP and a 3-byte
+# cpu.pc register equal to CS * 16 + IP at every boundary (docs/cpu/8086-contract.md). Diff8086Test runs its
+# harness against this file, and against broken copies of it (made at the MARK comments), so the harness is checked
+# even while config/8086/machine.yaml doesn't exist.
+name: Mini 8086 (Diff8086Test harness check)
+cpu:
+  endianness: BIG
+  ir: IR
+  pc: PC
+  spaces: {3: Memory, 2: I/O ports}
+
+registers:
+  - {name: AX, size: 2}
+  - {name: BX, size: 2}
+  - {name: CX, size: 2}
+  - {name: DX, size: 2}
+  - {name: SP, size: 2}
+  - {name: BP, size: 2}
+  - {name: SI, size: 2}
+  - {name: DI, size: 2}
+  - {name: CS, size: 2}
+  - {name: DS, size: 2}
+  - {name: SS, size: 2}
+  - {name: ES, size: 2}
+  - {name: IP, size: 2, init: [0x01, 0x00]}
+  - {name: FLAGS, size: 2, init: [0xF0, 0x02], bits: {11: OF, 10: DF, 9: IF, 8: TF, 7: SF, 6: ZF, 4: AF, 2: PF, 0: CF}}
+  - {name: IR, size: 0, hidden: true}
+  - {name: PC, size: 3, hidden: true, init: [0x00, 0x01, 0x00]}   # CS * 16 + IP at a boundary
+  - {name: MAR, size: 3, hidden: true}                             # a physical address
+  - {name: T3, size: 3, hidden: true}
+  - {name: M20, size: 3, hidden: true, init: [0x0F, 0xFF, 0xFF]}  # 20-bit mask
+  - {name: OFS, size: 2, hidden: true}
+  - {name: T1, size: 1, hidden: true}
+
+microcode:
+  []:        # fetch the opcode from CS:IP
+    - {type: Set, reg: PC, value: [0, 0, 0]}
+    - {type: Copy, dst: PC, src: CS, dstAt: 1}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Set, reg: T3, value: [0, 0, 0]}
+    - {type: Copy, dst: T3, src: IP, dstAt: 1}
+    - {type: Add, r1: PC, r2: T3}
+    - {type: AndReg, r1: PC, r2: M20}
+    - {type: FetchNext, pc: PC, ir: IR}
+    - {type: IncReg, reg: IP}
+  0x90:      # NOP
+    - {type: Set, reg: PC, value: [0, 0, 0]}
+    - {type: Copy, dst: PC, src: CS, dstAt: 1}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Set, reg: T3, value: [0, 0, 0]}
+    - {type: Copy, dst: T3, src: IP, dstAt: 1}
+    - {type: Add, r1: PC, r2: T3}
+    - {type: AndReg, r1: PC, r2: M20}
+    - {type: ClearIR, ir: IR}
+  0xF4:      # HLT
+    - {type: Set, reg: PC, value: [0, 0, 0]}
+    - {type: Copy, dst: PC, src: CS, dstAt: 1}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Set, reg: T3, value: [0, 0, 0]}
+    - {type: Copy, dst: T3, src: IP, dstAt: 1}
+    - {type: Add, r1: PC, r2: T3}
+    - {type: AndReg, r1: PC, r2: M20}
+    - {type: End}
+  0xB0:      # MOV AL, imm8
+    - {type: Set, reg: MAR, value: [0, 0, 0]}
+    - {type: Copy, dst: MAR, src: CS, dstAt: 1}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Set, reg: T3, value: [0, 0, 0]}
+    - {type: Copy, dst: T3, src: IP, dstAt: 1}
+    - {type: Add, r1: MAR, r2: T3}
+    - {type: AndReg, r1: MAR, r2: M20}
+    - {type: Load, addr: MAR, dst: T1}
+    - {type: IncReg, reg: IP}
+    - {type: Copy, dst: AX, src: T1, dstAt: 1}   # MARK-B0
+    - {type: Set, reg: PC, value: [0, 0, 0]}
+    - {type: Copy, dst: PC, src: CS, dstAt: 1}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Set, reg: T3, value: [0, 0, 0]}
+    - {type: Copy, dst: T3, src: IP, dstAt: 1}
+    - {type: Add, r1: PC, r2: T3}
+    - {type: AndReg, r1: PC, r2: M20}
+    - {type: ClearIR, ir: IR}
+  0xA0:      # MOV AL, [moffs]
+    - {type: Set, reg: MAR, value: [0, 0, 0]}
+    - {type: Copy, dst: MAR, src: CS, dstAt: 1}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Set, reg: T3, value: [0, 0, 0]}
+    - {type: Copy, dst: T3, src: IP, dstAt: 1}
+    - {type: Add, r1: MAR, r2: T3}
+    - {type: AndReg, r1: MAR, r2: M20}
+    - {type: Load, addr: MAR, dst: T1}
+    - {type: IncReg, reg: IP}
+    - {type: Copy, dst: OFS, src: T1, dstAt: 1}
+    - {type: Set, reg: MAR, value: [0, 0, 0]}
+    - {type: Copy, dst: MAR, src: CS, dstAt: 1}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Set, reg: T3, value: [0, 0, 0]}
+    - {type: Copy, dst: T3, src: IP, dstAt: 1}
+    - {type: Add, r1: MAR, r2: T3}
+    - {type: AndReg, r1: MAR, r2: M20}
+    - {type: Load, addr: MAR, dst: T1}
+    - {type: IncReg, reg: IP}
+    - {type: Copy, dst: OFS, src: T1, dstAt: 0}
+    - {type: Set, reg: MAR, value: [0, 0, 0]}
+    - {type: Copy, dst: MAR, src: DS, dstAt: 1}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Set, reg: T3, value: [0, 0, 0]}
+    - {type: Copy, dst: T3, src: OFS, dstAt: 1}
+    - {type: Add, r1: MAR, r2: T3}
+    - {type: AndReg, r1: MAR, r2: M20}
+    - {type: Load, addr: MAR, dst: T1}
+    - {type: Copy, dst: AX, src: T1, dstAt: 1}
+    - {type: Set, reg: PC, value: [0, 0, 0]}
+    - {type: Copy, dst: PC, src: CS, dstAt: 1}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Set, reg: T3, value: [0, 0, 0]}
+    - {type: Copy, dst: T3, src: IP, dstAt: 1}
+    - {type: Add, r1: PC, r2: T3}
+    - {type: AndReg, r1: PC, r2: M20}
+    - {type: ClearIR, ir: IR}
+  0xA2:      # MOV [moffs], AL
+    - {type: Set, reg: MAR, value: [0, 0, 0]}
+    - {type: Copy, dst: MAR, src: CS, dstAt: 1}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Set, reg: T3, value: [0, 0, 0]}
+    - {type: Copy, dst: T3, src: IP, dstAt: 1}
+    - {type: Add, r1: MAR, r2: T3}
+    - {type: AndReg, r1: MAR, r2: M20}
+    - {type: Load, addr: MAR, dst: T1}
+    - {type: IncReg, reg: IP}
+    - {type: Copy, dst: OFS, src: T1, dstAt: 1}
+    - {type: Set, reg: MAR, value: [0, 0, 0]}
+    - {type: Copy, dst: MAR, src: CS, dstAt: 1}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Set, reg: T3, value: [0, 0, 0]}
+    - {type: Copy, dst: T3, src: IP, dstAt: 1}
+    - {type: Add, r1: MAR, r2: T3}
+    - {type: AndReg, r1: MAR, r2: M20}
+    - {type: Load, addr: MAR, dst: T1}
+    - {type: IncReg, reg: IP}
+    - {type: Copy, dst: OFS, src: T1, dstAt: 0}
+    - {type: Set, reg: MAR, value: [0, 0, 0]}
+    - {type: Copy, dst: MAR, src: DS, dstAt: 1}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Shl, reg: MAR}
+    - {type: Set, reg: T3, value: [0, 0, 0]}
+    - {type: Copy, dst: T3, src: OFS, dstAt: 1}
+    - {type: Add, r1: MAR, r2: T3}
+    - {type: AndReg, r1: MAR, r2: M20}
+    - {type: Copy, dst: T1, src: AX, dstAt: 0, srcAt: 1, bytes: 1}   # MARK-A2
+    - {type: Store, addr: MAR, src: T1}
+    - {type: Set, reg: PC, value: [0, 0, 0]}
+    - {type: Copy, dst: PC, src: CS, dstAt: 1}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Set, reg: T3, value: [0, 0, 0]}
+    - {type: Copy, dst: T3, src: IP, dstAt: 1}
+    - {type: Add, r1: PC, r2: T3}
+    - {type: AndReg, r1: PC, r2: M20}
+    - {type: ClearIR, ir: IR}
+  0xEC:      # IN AL, DX
+    - {type: Load, addr: DX, dst: T1}
+    - {type: Copy, dst: AX, src: T1, dstAt: 1}
+    - {type: Set, reg: PC, value: [0, 0, 0]}
+    - {type: Copy, dst: PC, src: CS, dstAt: 1}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Set, reg: T3, value: [0, 0, 0]}
+    - {type: Copy, dst: T3, src: IP, dstAt: 1}
+    - {type: Add, r1: PC, r2: T3}
+    - {type: AndReg, r1: PC, r2: M20}
+    - {type: ClearIR, ir: IR}
+  0xEE:      # OUT DX, AL
+    - {type: Copy, dst: T1, src: AX, dstAt: 0, srcAt: 1, bytes: 1}   # MARK-EE
+    - {type: Store, addr: DX, src: T1}
+    - {type: Set, reg: PC, value: [0, 0, 0]}
+    - {type: Copy, dst: PC, src: CS, dstAt: 1}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Shl, reg: PC}
+    - {type: Set, reg: T3, value: [0, 0, 0]}
+    - {type: Copy, dst: T3, src: IP, dstAt: 1}
+    - {type: Add, r1: PC, r2: T3}
+    - {type: AndReg, r1: PC, r2: M20}
+    - {type: ClearIR, ir: IR}
+
+assembler:
+  space: 3
+  rules:
+    - "NOP => 0x90"
+    - "HLT => 0xF4"
+    - "MOV AL, [{a}] => 0xA0 le(a`16)"
+    - "MOV [{a}], AL => 0xA2 le(a`16)"
+    - "MOV AL, {n} => 0xB0 n`8"
+    - "IN AL, DX => 0xEC"
+    - "OUT DX, AL => 0xEE"

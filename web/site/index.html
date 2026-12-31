@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SimpleCPUsim</title>
+  <meta name="description" content="Intel 8085 and other CPUs defined in YAML: assemble a program and step through it micro-op by micro-op.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23D9EBF2'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%232F86B2'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Martian+Mono:wdth,wght@75..112.5,100..800&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // Apply the saved theme before the page paints (the switch itself is wired in app.js)
+    try {
+      const t = localStorage.getItem('simplecpusim.theme');
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    } catch (e) { /* storage unavailable */ }
+  </script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <h1>SimpleCPUsim</h1>
+      <p class="tagline">CPUs defined in YAML, run one micro-op at a time.</p>
+    </div>
+    <div class="top-end">
+      <button type="button" id="docs-toggle" class="quiet" aria-expanded="false" aria-controls="docs-panel" title="Docs beside the simulator (?)">Docs</button>
+      <fieldset class="theme" id="theme">
+        <legend class="visually-hidden">Theme</legend>
+        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+        <label><input type="radio" name="theme" value="auto"><span>Auto</span></label>
+      </fieldset>
+      <button type="button" id="share" class="quiet">Copy link</button>
+    </div>
+  </header>
+
+  <nav class="setup" aria-label="Choose a machine and a program">
+    <div class="step" id="step-machine">
+      <span class="step-no" aria-hidden="true">1</span>
+      <label class="step-label" for="machine-pick">Machine</label>
+      <select id="machine-pick"><option value="">Loading…</option></select>
+      <button type="button" id="open-machine" class="quiet">Open .yaml</button>
+      <button type="button" id="show-definition" class="quiet">Definition</button>
+    </div>
+    <div class="step" id="step-program">
+      <span class="step-no" aria-hidden="true">2</span>
+      <label class="step-label" for="program-pick">Program</label>
+      <select id="program-pick"></select>
+      <button type="button" id="open-program" class="quiet">Open .asm</button>
+      <button type="button" id="download-program" class="quiet">Download</button>
+    </div>
+    <input type="file" id="machine-file" accept=".yaml,.yml,text/yaml,text/plain" hidden>
+    <input type="file" id="program-file" accept=".asm,.s,.txt,text/plain" hidden>
+  </nav>
+
+  <main class="layout">
+    <section class="editor-col" aria-labelledby="program-title">
+      <div class="editor-head">
+        <h2 id="program-title">Program</h2>
+        <span id="asm-dirty" class="dirty" hidden>Edited, not assembled</span>
+        <button type="button" id="assemble" class="primary" title="Ctrl+Enter">Assemble</button>
+      </div>
+      <p class="pane-note" id="asm-note"></p>
+      <div class="editor" id="asm-editor">
+        <div class="gutter" id="asm-gutter" aria-hidden="true"></div>
+        <div class="err-line" id="asm-err-line" hidden></div>
+        <textarea id="asm-source" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"
+                  aria-label="Program (assembly)" aria-describedby="asm-hint"></textarea>
+      </div>
+      <p class="hint" id="asm-hint">Ctrl+Enter assembles the program into a fresh copy of the machine. Tab indents; press Esc first to move focus out with Tab.</p>
+      <div id="asm-error" class="load-error" role="alert" hidden>
+        <p class="load-error-title" id="asm-error-title"></p>
+      </div>
+      <details class="reference">
+        <summary>Assembly reference</summary>
+        <div class="reference-body">
+          <p>Each machine's <code>assembler:</code> section defines its instructions; the 8085 uses Intel syntax (<code>MVI A, 25H</code>, <code>LXI H, DATA</code>).</p>
+          <dl>
+            <dt><code>LABEL:</code></dt><dd>Names the address of the next byte. Labels can be used before they are defined.</dd>
+            <dt>Numbers</dt><dd><code>42</code>, <code>2AH</code> (hex needs a leading digit: <code>0FFH</code>), <code>0x2A</code>, <code>101010B</code>, <code>'*'</code>; expressions with <code>+ - * / ( )</code>; <code>$</code> is the current address.</dd>
+            <dt><code>ORG addr</code></dt><dd>Put what follows at <code>addr</code>.</dd>
+            <dt><code>DB</code>, <code>DW</code></dt><dd>Bytes (numbers or <code>'text'</code>), 16-bit words (low byte first).</dd>
+            <dt><code>DS n</code></dt><dd>Reserve <code>n</code> bytes, set to zero.</dd>
+            <dt><code>NAME EQU value</code></dt><dd>A named constant.</dd>
+            <dt><code>SPACE w</code></dt><dd>Switch to the address space with <code>w</code>-byte addresses, e.g. <code>SPACE 1</code> for the 8085's I/O ports, to give an input port a value.</dd>
+            <dt><code>;</code></dt><dd>Comment to the end of the line. The examples end with <code>;!</code> lines: the state they should finish in.</dd>
+          </dl>
+        </div>
+      </details>
+    </section>
+
+    <section class="machine-col" aria-labelledby="machine-title">
+      <div class="machine-head">
+        <h2 id="machine-title">Nothing loaded</h2>
+        <p id="machine-desc" class="machine-desc"></p>
+        <p id="stale" class="stale" hidden>Showing the last machine that loaded. Fix its definition and load it again.</p>
+      </div>
+
+      <div class="runbar">
+        <div class="controls" role="toolbar" aria-label="Run controls">
+          <button type="button" id="step-instr" class="primary" title="Run to the start of the next instruction (I)">Step instruction</button>
+          <button type="button" id="step" title="Run one micro-op (S)">Step micro-op</button>
+          <button type="button" id="run" aria-pressed="false">Run</button>
+          <label class="field speed">
+            <span>Speed</span>
+            <input type="range" id="speed" min="0" max="13" value="5" aria-describedby="speed-out">
+            <output id="speed-out">50/s</output>
+          </label>
+          <button type="button" id="undo" title="Step back one micro-op (U)">Undo</button>
+          <button type="button" id="reset">Reset</button>
+        </div>
+        <p class="readout" aria-live="off"><span id="steps">0</span> micro-ops<span class="cu" id="cu-state"></span></p>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+      </div>
+
+      <section class="panel bank" aria-labelledby="regs-title">
+        <h3 id="regs-title">Registers</h3>
+        <div id="registers" class="regs"></div>
+        <div id="internal" class="internal" hidden>
+          <div class="bank-head">
+            <h3 id="internal-title">Internal registers <span class="bank-note">used by the microcode, not by programs</span></h3>
+            <button type="button" id="toggle-internal" class="bank-toggle" aria-expanded="true" aria-controls="internal-regs">Hide</button>
+          </div>
+          <div id="internal-regs" class="cells"></div>
+        </div>
+      </section>
+
+      <div class="split">
+        <section class="panel" id="listing-panel" aria-labelledby="listing-title" hidden>
+          <h3 id="listing-title">Listing</h3>
+          <div id="listing" class="scroll listing"></div>
+        </section>
+        <section class="panel" aria-labelledby="now-title">
+          <h3 id="now-title">Now running</h3>
+          <div id="now"></div>
+        </section>
+      </div>
+
+      <section class="panel" aria-labelledby="mem-title">
+        <h3 id="mem-title">Memory</h3>
+        <div id="memory" class="spaces"></div>
+      </section>
+
+      <details class="panel internals">
+        <summary><h3>Microcode and flag formulas</h3></summary>
+        <div class="split">
+          <section aria-labelledby="mc-title">
+            <h4 id="mc-title">Microcode</h4>
+            <div id="microcode" class="scroll"></div>
+          </section>
+          <section aria-labelledby="flags-title">
+            <h4 id="flags-title">Flag formulas <span class="h-note">lamp: the bit it writes, now</span></h4>
+            <div id="flags" class="scroll"></div>
+          </section>
+        </div>
+      </details>
+
+      <footer class="foot">
+        <p>The simulator is the project's Java code compiled to JavaScript with TeaVM, running in your browser. <a href="https://github.com/OpinionatedDeer/SimpleCPUsim">Source on GitHub</a></p>
+      </footer>
+    </section>
+  </main>
+
+  <aside id="docs-panel" class="docs-panel" aria-labelledby="docs-panel-title" hidden>
+    <div class="docs-resize" id="docs-resize" role="separator" aria-orientation="vertical" aria-label="Resize the docs panel"
+         tabindex="0" aria-controls="docs-panel"></div>
+    <div class="docs-head">
+      <h2 id="docs-panel-title">Docs</h2>
+      <label class="visually-hidden" for="docs-jump">Go to section</label>
+      <select id="docs-jump"><option value="">Go to…</option></select>
+      <a class="nav-link small" href="docs.html" target="_blank" rel="noopener">Own tab</a>
+      <button type="button" id="docs-close" class="quiet" aria-label="Close the docs">Close</button>
+    </div>
+    <div class="docs-body doc" id="docs-body"><p class="placeholder">Loading the docs…</p></div>
+  </aside>
+
+  <dialog id="definition" aria-labelledby="def-title">
+    <div class="def">
+      <div class="editor-head">
+        <h2 id="def-title">Machine definition</h2>
+        <span id="dirty" class="dirty" hidden>Edited, not loaded</span>
+        <button type="button" id="download-machine" class="quiet">Download</button>
+        <button type="button" id="load" class="primary" title="Ctrl+Enter">Load machine</button>
+        <button type="button" id="close-definition" class="quiet" aria-label="Close">Close</button>
+      </div>
+      <p class="pane-note">Registers, flags, microcode and assembler rules. Loading it starts the machine again and reassembles the program.</p>
+      <div class="editor" id="editor">
+        <div class="gutter" id="gutter" aria-hidden="true"></div>
+        <div class="err-line" id="err-line" hidden></div>
+        <textarea id="source" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"
+                  aria-label="Machine definition (YAML)" aria-describedby="editor-hint"></textarea>
+      </div>
+      <p class="hint" id="editor-hint">Ctrl+Enter loads. Tab indents; press Esc first to move focus out with Tab.</p>
+      <div id="load-error" class="load-error" role="alert" hidden>
+        <p class="load-error-title" id="load-error-title"></p>
+        <pre id="load-error-text"></pre>
+      </div>
+      <details class="reference">
+        <summary>YAML reference</summary>
+        <div class="reference-body">
+          <p>One document describes the whole machine. Numbers are decimal or <code>0x</code> hex; <code>010</code> is ten.</p>
+          <dl>
+            <dt><code>cpu</code></dt><dd><code>endianness</code> (<code>BIG</code> or <code>LITTLE</code>), <code>ir</code> (the instruction register), <code>pc</code> (for the listing) and <code>spaces</code> (address widths and their names, e.g. <code>{2: Memory, 1: I/O ports}</code>). Optional.</dd>
+            <dt><code>registers</code></dt><dd><code>name</code>, <code>size</code> in bytes, optional <code>init</code> bytes in storage order, <code>hidden: true</code> for internal registers, <code>bits</code> to name single bits. The IR is usually <code>size: 0</code> and grows as it fetches.</dd>
+            <dt><code>flags</code></dt><dd><code>name</code>, <code>expr</code> (quoted), <code>target: {reg, bit}</code>. Operands <code>A.3</code>, <code>prev.A.3</code> (before the last data micro-op), <code>0</code>, <code>1</code>; operators <code>! &amp; |</code> and parentheses, evaluated strictly left to right.</dd>
+            <dt><code>microcode</code></dt><dd>IR contents (a byte or a list of bytes; <code>[]</code> is the empty IR) mapped to a list of micro-ops. An instruction starts when a list begins with IR empty.</dd>
+            <dt><code>memory</code></dt><dd>Blocks of <code>at</code> (first address) and <code>cells</code> (one per address; a list is a multi-byte cell). Optional.</dd>
+            <dt><code>assembler</code></dt><dd><code>space</code>, <code>classes</code> and <code>rules</code> such as <code>"MOV {d:r},{s:r} =&gt; 0b01 d`3 s`3"</code>. Optional.</dd>
+          </dl>
+          <table class="ops">
+            <thead><tr><th scope="col">Micro-op</th><th scope="col">Fields</th><th scope="col">Does</th></tr></thead>
+            <tbody>
+              <tr><td>FetchNext</td><td>pc, ir</td><td>Appends memory[pc] to ir, then pc + 1</td></tr>
+              <tr><td>ClearIR</td><td>ir</td><td>Empties ir (back to its declared size)</td></tr>
+              <tr><td>Load, Store</td><td>addr, dst / src</td><td>dst = memory[addr] / memory[addr] = src</td></tr>
+              <tr><td>Copy</td><td>dst, src, dstAt, srcAt, bytes</td><td>Copies bytes; offsets pick part of a register</td></tr>
+              <tr><td>Set</td><td>reg, value</td><td>reg = a constant</td></tr>
+              <tr><td>Append</td><td>reg, src</td><td>Appends src to reg, e.g. IR to branch on a value</td></tr>
+              <tr><td>IncReg, DecReg</td><td>reg</td><td>reg ± 1, wrapping</td></tr>
+              <tr><td>Add, Sub</td><td>r1, r2, cin</td><td>r1 = r1 ± r2 (± a carry bit), wrapping</td></tr>
+              <tr><td>Shl, Shr</td><td>reg</td><td>Shift by one bit</td></tr>
+              <tr><td>AndReg, OrReg, XorReg</td><td>r1, r2</td><td>r1 = r1 op r2</td></tr>
+              <tr><td>Flag</td><td>name</td><td>Evaluates a flag into its target bit</td></tr>
+              <tr><td>End</td><td></td><td>Halts the CPU</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  </dialog>
+</body>
+</html>

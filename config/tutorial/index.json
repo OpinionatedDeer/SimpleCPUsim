@@ -1,0 +1,8 @@
+[
+  "01-counter.yaml",
+  "02-multibyte-opcodes.yaml",
+  "03-little-endian.yaml",
+  "04-bitwise-flags.yaml",
+  "05-wide-cells.yaml",
+  "06-decode-fault.yaml"
+]

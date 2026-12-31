@@ -8,16 +8,25 @@ import java.util.function.Supplier;
 public class MicroCodeLoader {
 
     // The fields each micro-op type takes, besides 'type'
-    private static final Map<String, List<String>> FIELDS = Map.of(
-            "FetchNext", List.of("pc", "ir"),
-            "ClearIR", List.of("ir"),
-            "IncReg", List.of("reg"),
-            "DecReg", List.of("reg"),
-            "AndReg", List.of("r1", "r2"),
-            "OrReg", List.of("r1", "r2"),
-            "XorReg", List.of("r1", "r2"),
-            "Flag", List.of("name"),
-            "End", List.of());
+    private static final Map<String, List<String>> FIELDS = Map.ofEntries(
+            Map.entry("FetchNext", List.of("pc", "ir")),
+            Map.entry("ClearIR", List.of("ir")),
+            Map.entry("IncReg", List.of("reg")),
+            Map.entry("DecReg", List.of("reg")),
+            Map.entry("AndReg", List.of("r1", "r2")),
+            Map.entry("OrReg", List.of("r1", "r2")),
+            Map.entry("XorReg", List.of("r1", "r2")),
+            Map.entry("Flag", List.of("name")),
+            Map.entry("End", List.of()),
+            Map.entry("Store", List.of("addr", "src")),
+            Map.entry("Load", List.of("addr", "dst")),
+            Map.entry("Copy", List.of("dst", "src", "dstAt", "srcAt", "bytes")),
+            Map.entry("Set", List.of("reg", "value")),
+            Map.entry("Append", List.of("reg", "src")),
+            Map.entry("Add", List.of("r1", "r2", "cin")),
+            Map.entry("Sub", List.of("r1", "r2", "cin")),
+            Map.entry("Shl", List.of("reg")),
+            Map.entry("Shr", List.of("reg")));
 
     /** Load microcode into a new ControlUnit without checking flag or register names. */
     public static ControlUnit load(String filePath) {
@@ -33,10 +42,21 @@ public class MicroCodeLoader {
         if (filePath == null) {
             throw new IllegalArgumentException("File path cannot be null");
         }
+        return build(() -> YamlUtil.loadSection(filePath, "microcode"), flags, registers);
+    }
 
+    /** Like load, from YAML text instead of a file. */
+    public static ControlUnit loadText(String yamlText, Flags flags, Registers registers) {
+        if (yamlText == null) {
+            throw new IllegalArgumentException("YAML text cannot be null");
+        }
+        return build(() -> YamlUtil.textSection(yamlText, "microcode"), flags, registers);
+    }
+
+    private static ControlUnit build(Supplier<Object> section, Flags flags, Registers registers) {
         ControlUnit cu = new ControlUnit();
         try {
-            Object mcObj = YamlUtil.loadSection(filePath, "microcode");
+            Object mcObj = section.get();
             if (!(mcObj instanceof Map)) {
                 throw new RuntimeException("'microcode' must be a map");
             }
@@ -116,6 +136,7 @@ public class MicroCodeLoader {
                     throw new RuntimeException(ctx + ": register not found: " + name);
                 }
             }
+            checkSizes(op, registers, ctx);
         }
         return op;
     }
@@ -161,9 +182,81 @@ public class MicroCodeLoader {
             case "End":
                 return new End();
 
+            case "Store":
+                return create(ctx, Store::new,
+                        YamlUtil.requireString(opMap, "addr", ctx),
+                        YamlUtil.requireString(opMap, "src", ctx));
+
+            case "Load":
+                return create(ctx, Load::new,
+                        YamlUtil.requireString(opMap, "addr", ctx),
+                        YamlUtil.requireString(opMap, "dst", ctx));
+
+            case "Copy": {
+                String dst = YamlUtil.requireString(opMap, "dst", ctx);
+                String src = YamlUtil.requireString(opMap, "src", ctx);
+                Integer dstAt = optionalInt(opMap, "dstAt", ctx);
+                Integer srcAt = optionalInt(opMap, "srcAt", ctx);
+                Integer bytes = optionalInt(opMap, "bytes", ctx);
+                return create(ctx, () -> new Copy(dst, src, dstAt, srcAt, bytes));
+            }
+
+            case "Set": {
+                String reg = YamlUtil.requireString(opMap, "reg", ctx);
+                if (!opMap.containsKey("value")) {
+                    throw new RuntimeException(ctx + ": missing 'value'");
+                }
+                Buffer value = parseInstruction(opMap.get("value"), ctx + " value");
+                return create(ctx, () -> new SetReg(reg, value));
+            }
+
+            case "Append":
+                return create(ctx, Append::new,
+                        YamlUtil.requireString(opMap, "reg", ctx),
+                        YamlUtil.requireString(opMap, "src", ctx));
+
+            case "Add":
+            case "Sub": {
+                String r1 = YamlUtil.requireString(opMap, "r1", ctx);
+                String r2 = YamlUtil.requireString(opMap, "r2", ctx);
+                RegBit cin = opMap.containsKey("cin")
+                        ? RegBit.parse(YamlUtil.requireString(opMap, "cin", ctx), ctx + " cin") : null;
+                return create(ctx, () -> type.equals("Add") ? new Add(r1, r2, cin) : new Sub(r1, r2, cin));
+            }
+
+            case "Shl":
+                return create(ctx, Shl::new, YamlUtil.requireString(opMap, "reg", ctx));
+
+            case "Shr":
+                return create(ctx, Shr::new, YamlUtil.requireString(opMap, "reg", ctx));
+
             default:
                 throw new RuntimeException(ctx + ": unknown micro-op type");
         }
+    }
+
+    /** Checks that need declared register sizes: a Set's length and a carry-in bit's range. */
+    private static void checkSizes(MicroOp op, Registers registers, String ctx) {
+        if (op instanceof SetReg set) {
+            String reg = set.registers().get(0);
+            int declared = registers.getDeclaredSize(reg);
+            if (declared != 0 && set.length() != declared) {
+                throw new RuntimeException(ctx + ": value has " + set.length() + " byte(s), register " + reg
+                        + " is " + declared);
+            }
+        }
+        if (op instanceof ArithRegOp arith && arith.carryIn() != null) {
+            RegBit cin = arith.carryIn();
+            long bits = registers.getDeclaredSize(cin.reg()) * 8L;
+            if (cin.bit() >= bits) {
+                throw new RuntimeException(ctx + ": cin bit " + cin.bit() + " out of range for register "
+                        + cin.reg() + " (" + bits + " bits)");
+            }
+        }
+    }
+
+    private static Integer optionalInt(Map<?, ?> map, String key, String ctx) {
+        return map.containsKey(key) ? YamlUtil.requireInt(map, key, ctx) : null;
     }
 
     // The fields are read (and checked) before create() is called, so only a

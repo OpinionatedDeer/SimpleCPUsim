@@ -1,0 +1,41 @@
+{
+  "machines": [
+    {
+      "name": "Intel 8085",
+      "group": "Real CPUs",
+      "machine": "8085/machine.yaml",
+      "programs": [
+        {"program": "8085/programs/01-first-steps.asm", "title": "First steps: load, add, store"},
+        {"program": "8085/programs/02-array-sum.asm", "title": "Sum of an array (loop, carry)"},
+        {"program": "8085/programs/03-multiply.asm", "title": "Multiply by shift and add"},
+        {"program": "8085/programs/04-bcd-add.asm", "title": "BCD addition with DAA"},
+        {"program": "8085/programs/05-block-move.asm", "title": "Block move"},
+        {"program": "8085/programs/06-bubble-sort.asm", "title": "Bubble sort"},
+        {"program": "8085/programs/07-factorial.asm", "title": "Recursive factorial (CALL, stack)"},
+        {"program": "8085/programs/08-ports.asm", "title": "Input and output ports"}
+      ]
+    },
+    {
+      "name": "Intel 8086",
+      "group": "Real CPUs",
+      "machine": "8086/machine.yaml",
+      "programs": [
+        {"program": "8086/programs/01-first-steps.asm", "title": "First steps: registers, add, store"},
+        {"program": "8086/programs/02-strings.asm", "title": "Strings: REP MOVSB, REP STOSB, reverse"},
+        {"program": "8086/programs/03-add32.asm", "title": "32-bit addition with ADC"},
+        {"program": "8086/programs/04-mul-div.asm", "title": "MUL, DIV, IMUL and IDIV"},
+        {"program": "8086/programs/05-factorial.asm", "title": "Recursive factorial (CALL, stack)"},
+        {"program": "8086/programs/06-bubble-sort.asm", "title": "Bubble sort"},
+        {"program": "8086/programs/07-segments.asm", "title": "Segments: DS, ES and an override"},
+        {"program": "8086/programs/08-interrupts.asm", "title": "Interrupt handlers in the vector table"},
+        {"program": "8086/programs/09-ports.asm", "title": "Input and output ports"}
+      ]
+    },
+    {"name": "Counter", "group": "Tutorial machines", "machine": "tutorial/01-counter.yaml"},
+    {"name": "Multi-byte opcodes", "group": "Tutorial machines", "machine": "tutorial/02-multibyte-opcodes.yaml"},
+    {"name": "Little-endian 16-bit", "group": "Tutorial machines", "machine": "tutorial/03-little-endian.yaml"},
+    {"name": "Bitwise ops and flags", "group": "Tutorial machines", "machine": "tutorial/04-bitwise-flags.yaml"},
+    {"name": "Two-byte memory cells", "group": "Tutorial machines", "machine": "tutorial/05-wide-cells.yaml"},
+    {"name": "Decode fault", "group": "Tutorial machines", "machine": "tutorial/06-decode-fault.yaml"}
+  ]
+}

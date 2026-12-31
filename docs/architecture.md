@@ -13,7 +13,9 @@
 | `ControlUnit` | Maps IR contents -> micro-op list. `step()` runs exactly one micro-op. Tracks position in the current list and `CUState` (FETCH / EXECUTE / HALT). |
 | `CPU` | Holds `reg`, `memory`, `cu`, `flags`, endianness, running/halted, iteration count, prev-register snapshot. `copy()` for undo. |
 | `Flags`, `FlagDefinition`, `FlagExpr*`, `FlagExprParser` | Flag definitions and the expression parser/evaluator (all in `Flags.java`). |
-| `RegisterLoader`, `MicroCodeLoader`, `FlagLoader` | YAML -> a new object per call (nothing partly filled on failure). `YamlUtil` holds shared parsing helpers. |
+| `RegisterLoader`, `MicroCodeLoader`, `FlagLoader`, `MemoryLoader` | YAML (a path, or text via `loadText`) -> a new object per call (nothing partly filled on failure). `YamlUtil` holds shared parsing helpers. |
+| `MachineLoader` | One document (`cpu`, `registers`, `flags`, `microcode`, `memory`) -> a ready `CPU`; cross-section checks (IR declared, address width = PC width). |
+| `WebSession`, `Json` | The web UI's session: load / step / stepList / undo (CPU copies, capped) / reset, and the whole visible state as JSON. Plain Java, tested on the JVM. |
 
 ## Execution model
 1. IR starts empty. Microcode for `[]` (empty IR) is typically `FetchNext`, which appends memory[PC] to IR and increments PC.
@@ -37,3 +39,14 @@
 - BIG: byte index `size-1` is least significant. LITTLE: byte 0 is least significant.
 - Used by: `MicroOp.addOne`, `Buffer.getBit/setBit`, flag bit numbering.
 - Not used by: bitwise ops (byte-wise), memory address matching (raw bytes), YAML init (raw bytes).
+
+## Web UI (`web/`)
+- `web/` is a Gradle subproject. TeaVM compiles `sim.WebMain` (in `web/src/main/java`) plus the core and SnakeYAML
+  to an ES module, `web/build/generated/teavm/js/sim.js`. `WebMain`'s `@JSExport` methods delegate to one
+  `WebSession`; structured results are JSON strings, so the page needs no Java objects.
+- `web/site/` is the static page (`index.html`, `style.css`, `app.js`; no build step). `./gradlew :web:site`
+  copies it, `sim.js` and `config/` into `web/build/site`, which the Pages workflow publishes.
+- The page calls `step(n)` from buttons and a `requestAnimationFrame` timer; it never calls `CPU.run()`.
+- TeaVM supports a subset of the JDK and renames classes: avoid reflection and `getClass().getSimpleName()`
+  in code the web build reaches. HashMap iteration order may differ from the JVM, so anything shown in order
+  is sorted or insertion-ordered (`make parity` catches differences).

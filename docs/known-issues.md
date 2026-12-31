@@ -2,14 +2,18 @@
 
 > Dump of current state; to be reworked.
 
-## UI — removed pending a rewrite
-The JavaFX `CpuSimulatorUI` (and `CPUGUITest`) were removed; they are in git history. Notes for the rewrite:
-- The old memory list sorted by formatted string (DEC put `10` before `9`; LITTLE multi-byte addresses sorted by raw bytes).
-- Show values in numeric order per endianness (old HEX/BIN showed raw storage order), and show flags.
-- `Registers.getRegisterNames()` is in declaration order (a read-only snapshot); `Memory.getMemoryMap()` is a
-  read-only copy and unordered, so sort addresses numerically for display.
-- Threading (decided 2026-12-04): the UI calls `step()` itself, from a step button or a timer, on the UI
-  thread. The simulator stays single-threaded and not thread-safe; don't call `run()` from the UI thread.
+## UI
+The JavaFX `CpuSimulatorUI` was replaced by a web UI (`web/`, TeaVM; see `architecture.md`). Notes:
+- Values are shown in numeric order per endianness (hex, decimal, lamps MSB first) with the raw storage bytes
+  under multi-byte registers; memory is sorted numerically.
+- Threading (decided 2026-12-04): the page calls `step()` from buttons or an animation-frame timer; the
+  simulator stays single-threaded and `run()` is never called from the UI.
+- Undo keeps up to 10000 `CPU.copy()` snapshots. Each copies every register and memory cell, so a machine with
+  very large registers (up to 1 MiB) or memory would use a lot of memory; fine for the examples.
+- The state JSON includes every register byte and memory cell on each render; a 1 MiB register would make
+  rendering slow. Lamps show at most the low 64 bits of a register.
+- "Finish list" runs to the end of the current micro-op list, which for prefix opcodes is a fetch-only list,
+  not the whole instruction. A true "next instruction" needs a notion of instruction boundaries.
 
 ## Backend
 - Memory addresses match by exact bytes: `[05]` != `[05 00]`. Deliberate for now (address width = PC width);
@@ -50,7 +54,8 @@ New confirmed bugs get the next id (B25, ...) and a `knownBug("[B25] ...")` test
 
 ## Open questions (design, not bugs)
 - `CPU.copy()` carries over `onStepComplete`. Harmless if the callback reads whichever CPU the UI currently
-  holds, wrong if it captures a specific CPU. Decide with the UI.
+  holds, wrong if it captures a specific CPU. The web UI doesn't use the callback (it renders after its own
+  `step()` calls), so this no longer blocks the UI; still open for other callers.
 
 ## config/
 - `config/8085/` is stale: uses `NOP`, `LoadRegFromMem`, `StoreRegToMem` which don't exist, and a

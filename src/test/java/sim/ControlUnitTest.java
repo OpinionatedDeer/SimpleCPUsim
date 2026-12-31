@@ -606,6 +606,59 @@ public class ControlUnitTest {
                 pz.isRunning() && pz.reg.read("A").equals(buf(0x01)) && pz.reg.read("IR").getSize() == 0
                         && pz.cu.isInstructionDone());
 
+        // --- Introspection for the UI ---
+        {
+            Memory im = new Memory();
+            im.write(buf(0x00), buf(0x01));
+            CPU ic = build(im, 0x01, List.of(new IncReg("A"), new DecReg("A"), new ClearIR("IR")));
+            ControlUnit cu = ic.cu;
+            check("between lists: no current instruction, no ops, next index 0",
+                    cu.getCurrentInstruction() == null && cu.getCurrentOps() == null && cu.getNextOpIndex() == 0);
+            check("no last op before the first step", cu.getLastOp() == null);
+            ic.step();   // [] -> FetchNext, list done
+            check("after a one-op list completes: back between lists, last op still FetchNext",
+                    cu.getCurrentInstruction() == null && cu.getCurrentOps() == null && cu.getCurrentOp() == null
+                            && cu.getLastOp() instanceof FetchNext);
+            ic.step();   // 01 -> IncReg
+            check("mid-list: current instruction 01, 3 ops, next index 1, current op IncReg",
+                    buf(0x01).equals(cu.getCurrentInstruction()) && cu.getCurrentOps().size() == 3
+                            && cu.getNextOpIndex() == 1 && cu.getCurrentOp() instanceof IncReg);
+            Buffer ci = cu.getCurrentInstruction();
+            ci.setByte((byte) 0x55, 0);
+            check("getCurrentInstruction returns a copy", buf(0x01).equals(cu.getCurrentInstruction()));
+            check("getCurrentOps is read-only", throwsOn(() -> cu.getCurrentOps().clear()));
+            ControlUnit cc = cu.copy();
+            check("copy keeps the current instruction, next index and last op",
+                    buf(0x01).equals(cc.getCurrentInstruction()) && cc.getNextOpIndex() == 1
+                            && cc.getLastOp() instanceof IncReg);
+
+            Map<Buffer, List<MicroOp>> mc = cu.getMicrocode();
+            check("getMicrocode lists instructions in registration order",
+                    new ArrayList<>(mc.keySet()).equals(List.of(new Buffer(0), buf(0x01))));
+            Buffer k = new ArrayList<>(mc.keySet()).get(1);
+            k.setByte((byte) 0x77, 0);
+            check("getMicrocode keys are copies and the map is read-only",
+                    cu.getMicrocode().containsKey(buf(0x01)) && throwsOn(() -> mc.clear()));
+
+            List<MicroOp> ops = new ArrayList<>(List.of(new End()));
+            ControlUnit reg = new ControlUnit();
+            reg.register(buf(0x02), ops);
+            ops.add(new IncReg("A"));
+            check("register copies the op list (later changes to the caller's list don't leak in)",
+                    reg.getMicrocode().get(buf(0x02)).size() == 1);
+
+            check("micro-ops describe themselves as in YAML",
+                    new FetchNext("PC", "IR").toString().equals("FetchNext pc=PC ir=IR")
+                            && new IncReg("A").toString().equals("IncReg reg=A")
+                            && new DecReg("A").toString().equals("DecReg reg=A")
+                            && new AndReg("A", "B").toString().equals("AndReg r1=A r2=B")
+                            && new OrReg("A", "B").toString().equals("OrReg r1=A r2=B")
+                            && new XorReg("A", "B").toString().equals("XorReg r1=A r2=B")
+                            && new ClearIR("IR").toString().equals("ClearIR ir=IR")
+                            && new FlagOp("Z").toString().equals("Flag name=Z")
+                            && new End().toString().equals("End"));
+        }
+
         finish("CONTROLUNIT");
     }
 }

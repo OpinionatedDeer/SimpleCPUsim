@@ -1,0 +1,26 @@
+name: Decode fault
+description: >-
+  What happens when the CPU fetches a byte that has no microcode: a DECODE fault
+  halts it. Add microcode for 0x42 (or change the byte) and reload to fix it.
+
+cpu:
+  endianness: BIG
+
+registers:
+  - {name: PC, size: 1}
+  - {name: IR, size: 0}
+  - {name: A, size: 1}
+
+microcode:
+  []:
+    - {type: FetchNext, pc: PC, ir: IR}
+  0x01:                  # INC A
+    - {type: IncReg, reg: A}
+    - {type: ClearIR, ir: IR}
+  0xFF:                  # HALT
+    - {type: ClearIR, ir: IR}
+    - {type: End}
+
+memory:
+  - at: 0x00
+    cells: [0x01, 0x01, 0x42, 0xFF]   # 0x42 has no microcode

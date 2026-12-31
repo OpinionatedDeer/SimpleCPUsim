@@ -29,6 +29,28 @@ It does not implement any fix cpu. Instead, it provides a deterministic executio
 - Instruction behavior is defined entirely by microcode
 - CPU architecture is fully user-defined
 ---
+# Web UI
+
+Try it in the browser: https://opinionateddeer.github.io/SimpleCPUsim/
+
+The page works in two steps: choose a **machine** (the Intel 8085, a tutorial machine, or your own .yaml), then a
+**program** for it (an example, a blank page, or your own .asm). It opens on the 8085. Assemble, then step through
+it one instruction or one micro-op at a time: the front panel shows the programmer's registers and, a row
+below, the internal ones the microcode uses (W, Z, TMP, MAR, ...); the listing marks the instruction running;
+memory is grouped into its address spaces (memory and I/O ports); undo and reset work at micro-op level.
+The 8085 itself is only YAML (`config/8085/machine.yaml`: registers, flag formulas, microcode for all 246
+documented opcodes, assembler rules), checked against an independent emulator. So is the 8086
+(`config/8086/machine.yaml`: every documented instruction, segments, REP strings, MUL/DIV loops, interrupts;
+see `docs/cpu/8086.md`). The tutorial machines in
+`config/tutorial/` are small made-up CPUs. The simulator is this Java code compiled to JavaScript with
+TeaVM, so it behaves exactly like the Java version (`make parity` checks that).
+
+Run it locally: `make serve`, then open http://127.0.0.1:8000.
+
+A machine is one YAML document (`cpu`, `registers`, `flags`, `microcode`, `memory`, `assembler`); see
+`config/`, `docs/yaml-format.md`, `docs/cpu/8085.md` and `docs/cpu/8086.md`. The examples are listed in `config/index.json`.
+
+---
 
 #Images
 
@@ -38,7 +60,7 @@ It does not implement any fix cpu. Instead, it provides a deterministic executio
 
 <img width="214" height="133" alt="image" src="https://github.com/user-attachments/assets/21be0637-d148-4860-8767-8957ecdd5bd1" />
 
-NOTE: The image for GUI was done as example for college evaluation. The GUI code has been removed for now and will be rewritten.
+NOTE: The image for GUI was done as example for college evaluation. That JavaFX GUI has been replaced by the web UI above.
 <img width="741" height="360" alt="image" src="https://github.com/user-attachments/assets/fbc273e5-a17b-4b24-8e54-783a5974bf83" />
 
 
@@ -50,6 +72,8 @@ TODO/WIP
 - [X] Implement flags
 
 - ~~[] Implement a working GUI~~
+
+- [X] Web UI (runs in the browser, hosted on GitHub Pages)
 
 - [X] Make it useable on other computers with minimal setup
 
@@ -107,6 +131,9 @@ ControlUnit cu = MicroCodeLoader.load("microcode.yaml", flags, regs);
 CPU cpu = new CPU(memory, regs, cu, flags, Endianness.BIG);
 ```
 
+Or load a whole machine from one document: `CPU cpu = MachineLoader.load("machine.yaml");`
+(see `config/tutorial/`).
+
 Registers must be loaded first. `FlagLoader` validates every register and bit index against the register's
 declared size. `MicroCodeLoader` rejects undefined flag names and unknown register names; pass `null` for
 `flags` or `registers` to skip that check (`MicroCodeLoader.load(path)` skips both). One file may hold
@@ -127,6 +154,13 @@ significant. Register `init` values and memory addresses are written in storage 
 | `AndReg` / `OrReg` / `XorReg` | `r1`, `r2` | `r1 = r1 op r2` (same size required) |
 | `Flag` | `name` | evaluate a flag definition |
 | `End` | | halt the CPU |
+| `Store` | `addr`, `src` | memory[addr] = src (the cell is src's bytes) |
+| `Load` | `addr`, `dst` | dst = memory[addr]; the cell must be as wide as dst |
+| `Copy` | `dst`, `src`, optional `dstAt`, `srcAt`, `bytes` | copy bytes in storage order; without offsets the sizes must match. With offsets, `bytes` (default: the rest of src) bytes go from src[srcAt] to dst[dstAt], e.g. H and L into a 2-byte address register |
+| `Set` | `reg`, `value` | reg = a constant (a byte or a list of bytes, length = declared size; a `size: 0` register such as IR takes any length) |
+| `Append` | `reg`, `src` | append src's bytes to reg, e.g. `Set IR` then `Append IR` to dispatch on a value |
+| `Add` / `Sub` | `r1`, `r2`, optional `cin` | r1 = r1 + r2 (+ cin) / r1 - r2 (- cin), unsigned, wrapping, same sizes; `cin` is a bit, `F.0` |
+| `Shl` / `Shr` | `reg` | shift by one bit, shifting in 0 |
 
 Execution notes:
 
@@ -148,4 +182,15 @@ Execution notes:
 - Duplicate YAML keys are load errors, including two opcode keys for the same bytes (`1` and `[0x01]`).
 - Unknown keys inside an entry are load errors, with a hint for typos: `unknown key 'inti' (did you mean 'init'?)`.
 
-
+## How this was built
+- I designed and built the simulator's core (buffers, memory, registers, the microcoded control unit and
+  YAML loading) in my 3rd semester; its execution model worked by
+  [commit c76058b](https://github.com/OpinionatedDeer/SimpleCPUsim/tree/c76058beca96d850191a1c2a40c9430be34eae54).
+  Later AI-assisted work fixed some bugs in it (endianness of INC/DEC and the PC increment, register clearing,
+  halt after a fault, edge cases B1–B24) and added tooling and tests.
+- The first (JavaFX) GUI was added by [Utkarsh Pant](https://github.com/Utkarsh-Pant) to display in college ; it was later removed as major changes were made to the logic.
+- I designed the flag system; AI (Claude) implemented and tested it, then audited the code for bugs.
+- Then , under my direction: the web UI, a few generic micro-ops (Store, Load, Copy, Set, Append, Add, Sub,
+  Shl, Shr), hidden registers and address spaces, a table-driven assembler, and the Intel 8085 and 8086 written
+  as YAML (generated by scripts), checked against independent reference emulators. 
+- Now for me this project is complete there are lot of things that can be added but I will pause development on it for now.

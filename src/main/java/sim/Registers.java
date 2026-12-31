@@ -2,6 +2,7 @@ package sim;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -14,6 +15,9 @@ public class Registers {
     private Map<String, Buffer> regs;   // in declaration order
     // Size given at addReg; a register like IR may grow past it via appendToReg
     private Map<String, Integer> declaredSizes;
+    // Display-only: registers the programmer can't see (hidden), and names of single bits
+    private Set<String> hidden = new HashSet<>();
+    private Map<String, Map<Integer, String>> bitNames = new HashMap<>();
 
     public Registers() {
         this.regs = new LinkedHashMap<>();
@@ -111,12 +115,33 @@ public class Registers {
         regs.put(name, copy);
     }
 
+    /** Replace the whole value of a register declared with size 0 (it may hold any length). */
+    public void replace(String name, Buffer value) {
+        if (value == null) {
+            throw new IllegalArgumentException("Cannot write null buffer to register");
+        }
+        Integer declared = declaredSizes.get(name);
+        if (declared == null) {
+            throw new RuntimeException("Register not found: " + name);
+        }
+        if (declared != 0) {
+            throw new RuntimeException("Only a register declared with size 0 can change size: " + name
+                    + " is " + declared + " byte(s)");
+        }
+        if (value.getSize() > MAX_SIZE) {
+            throw new RuntimeException("Register " + name + " cannot grow past " + MAX_SIZE + " bytes");
+        }
+        regs.put(name, new Buffer(value));
+    }
+
     public Registers copy() {
         Registers clone = new Registers();
         for (Map.Entry<String, Buffer> entry : this.regs.entrySet()) {
             clone.regs.put(entry.getKey(), new Buffer(entry.getValue()));
         }
         clone.declaredSizes.putAll(this.declaredSizes);
+        clone.hidden = this.hidden;       // never changed after loading, so shared
+        clone.bitNames = this.bitNames;
         return clone;
     }
 
@@ -137,6 +162,30 @@ public class Registers {
             throw new RuntimeException("Register not found: " + name);
         }
         return size;
+    }
+
+    /** Mark a register as internal: shown by the UI, but not part of the programmer's model. */
+    public void setHidden(String name, boolean value) {
+        if (!regs.containsKey(name)) throw new RuntimeException("Register not found: " + name);
+        Set<String> copy = new HashSet<>(hidden);
+        if (value) copy.add(name); else copy.remove(name);
+        hidden = copy;
+    }
+
+    public boolean isHidden(String name) {
+        return hidden.contains(name);
+    }
+
+    /** Display names for single bits of a register (e.g. flag letters); read-only, sorted by bit. */
+    public void setBitNames(String name, Map<Integer, String> names) {
+        if (!regs.containsKey(name)) throw new RuntimeException("Register not found: " + name);
+        Map<String, Map<Integer, String>> copy = new HashMap<>(bitNames);
+        copy.put(name, Collections.unmodifiableMap(new java.util.TreeMap<>(names)));
+        bitNames = copy;
+    }
+
+    public Map<Integer, String> getBitNames(String name) {
+        return bitNames.getOrDefault(name, Map.of());
     }
 
     public boolean has(String name) {

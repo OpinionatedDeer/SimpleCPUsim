@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Docs · SimpleCPUsim</title>
+  <meta name="description" content="How to use SimpleCPUsim, write programs and machines, and every micro-op the engine has.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23D9EBF2'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%232F86B2'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Martian+Mono:wdth,wght@75..112.5,100..800&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    try {
+      const t = localStorage.getItem('simplecpusim.theme');
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    } catch (e) { /* storage unavailable */ }
+  </script>
+  <script type="module" src="theme.js"></script>
+</head>
+<body class="docs">
+  <header class="top">
+    <div class="brand">
+      <h1><a class="home" href="./">SimpleCPUsim</a></h1>
+      <p class="tagline">Docs</p>
+    </div>
+    <div class="top-end">
+      <a class="nav-link" href="./">Open the simulator</a>
+      <fieldset class="theme" id="theme">
+        <legend class="visually-hidden">Theme</legend>
+        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+        <label><input type="radio" name="theme" value="auto"><span>Auto</span></label>
+      </fieldset>
+    </div>
+  </header>
+
+  <div class="docs-layout">
+    <nav class="toc" aria-label="On this page">
+      <ol>
+        <li><a href="#idea">The idea</a></li>
+        <li><a href="#using">Using the simulator</a></li>
+        <li><a href="#programs">Writing a program</a></li>
+        <li><a href="#machines">Writing a machine</a></li>
+        <li><a href="#microops">Micro-op reference</a></li>
+        <li><a href="#flag-expressions">Flag expressions</a></li>
+        <li><a href="#patterns">Microcode patterns</a></li>
+        <li><a href="#assembler">The assembler section</a></li>
+        <li><a href="#faults">Faults and halting</a></li>
+        <li><a href="#developing">Working on the code</a></li>
+      </ol>
+    </nav>
+
+    <main class="doc">
+      <section id="idea">
+        <h2>The idea</h2>
+        <p>SimpleCPUsim runs CPUs that are written entirely in YAML. A machine file says which registers exist, which
+          flags there are, and, for every value the instruction register can hold, the list of <em>micro-ops</em>
+          to run. The Java engine knows no particular CPU: it only runs micro-ops one at a time. The Intel 8085 and
+          8086 in the examples are YAML files like any other.</p>
+        <p>One click of <strong>Step micro-op</strong> runs exactly one micro-op, so you can watch an instruction
+          being fetched, decoded and carried out inside the CPU, including the internal registers a programmer
+          never sees.</p>
+      </section>
+
+      <section id="using">
+        <h2>Using the simulator</h2>
+        <ol class="steps">
+          <li><strong>Choose a machine</strong> (step 1 at the top): a real CPU such as the Intel 8085 or 8086, a
+            small tutorial machine, or your own <code>.yaml</code> file with <em>Open .yaml</em>.
+            <em>Definition</em> shows the machine's YAML; edit it there and press <em>Load machine</em>.</li>
+          <li><strong>Choose a program</strong> (step 2): one of the machine's examples, a blank program, or your own
+            <code>.asm</code> file. Machines without an assembler (the tutorial ones) carry their program in their
+            own <code>memory:</code> section instead.</li>
+          <li><strong>Assemble</strong> (Ctrl+Enter in the editor) puts the program into a fresh copy of the machine.</li>
+          <li><strong>Run it:</strong> <em>Step instruction</em> runs to the start of the next instruction,
+            <em>Step micro-op</em> runs one micro-op, <em>Run</em> steps continuously at the chosen speed,
+            <em>Undo</em> goes back one micro-op, <em>Reset</em> goes back to the start of the program.</li>
+        </ol>
+        <h3>Reading the screen</h3>
+        <dl class="defs">
+          <dt>Registers</dt><dd>The programmer's registers as rows of lamps (bit 0 on the right), with the value in hex
+            and decimal. Registers with named bits, such as the flag register, show the names under their lamps.</dd>
+          <dt>Internal registers</dt><dd>Registers marked <code>hidden: true</code>: the ones the microcode works with
+            (on the 8085: W, Z, TMP, MAR …). Those the last step changed are highlighted.</dd>
+          <dt>Listing</dt><dd>The assembled program with addresses and bytes. A filled dot marks the instruction
+            running now; an outlined one marks the next instruction to run.</dd>
+          <dt>Now running</dt><dd>The micro-op list in progress, with the next micro-op highlighted.</dd>
+          <dt>Memory</dt><dd>Every memory cell that holds something, grouped by address space (for example memory and
+            I/O ports). Cells written by the last step are highlighted.</dd>
+          <dt>Microcode and flag formulas</dt><dd>The machine's whole microcode and its flag definitions, folded away
+            at the bottom.</dd>
+        </dl>
+        <p>Keyboard: <kbd>I</kbd> step instruction, <kbd>S</kbd> step micro-op, <kbd>U</kbd> undo, <kbd>?</kbd> open or
+          close the docs (when no text field has focus). <em>Copy link</em> puts the machine and the program in a
+          link you can share.</p>
+        <p><strong>Docs</strong> in the simulator's header opens this text in a panel beside the simulator, so you can
+          read while you write. Drag its left edge to resize it; it stays open, at that width, until you close it.
+          The machine definition opens beside it too.</p>
+      </section>
+
+      <section id="programs">
+        <h2>Writing a program</h2>
+        <p>Each machine's <code>assembler:</code> section defines its instructions; the rest of the syntax is the
+          same for every machine.</p>
+        <pre><code>; Add two numbers (Intel 8085)
+        ORG 0000H
+START:  MVI A, 25H      ; A = 25H
+        MVI B, 17H
+        ADD B           ; A = 3CH
+        STA RESULT
+        HLT
+
+        ORG 2000H
+RESULT: DS 1</code></pre>
+        <dl class="defs">
+          <dt><code>LABEL:</code></dt><dd>Names the address of what follows. Labels may be used before they are defined.</dd>
+          <dt>Numbers</dt><dd><code>42</code>, <code>2AH</code> (a hex number needs a leading digit: <code>0FFH</code>),
+            <code>0x2A</code>, <code>101010B</code>, <code>17Q</code>, <code>'*'</code>. Expressions may use
+            <code>+ - * / % &amp; | ^ ~ &lt;&lt; &gt;&gt;</code> and parentheses; <code>$</code> is the current address.</dd>
+          <dt><code>ORG addr</code></dt><dd>Put what follows at <code>addr</code>.</dd>
+          <dt><code>DB</code>, <code>DW</code></dt><dd>Bytes (numbers or <code>'text'</code>) and 16-bit words, low byte first.</dd>
+          <dt><code>DS n</code></dt><dd>Reserve <code>n</code> bytes, set to zero.</dd>
+          <dt><code>NAME EQU value</code></dt><dd>A named constant.</dd>
+          <dt><code>SPACE w</code></dt><dd>Switch to the address space with <code>w</code>-byte addresses, e.g.
+            <code>SPACE 1</code> for the 8085's I/O ports, to give an input port a value.</dd>
+          <dt><code>END</code></dt><dd>Ignore the rest of the file.</dd>
+          <dt><code>;</code></dt><dd>A comment to the end of the line. The examples end with <code>;!</code> lines
+            stating the state they should finish in (checked by the project's tests).</dd>
+        </dl>
+        <p>Reading memory that nothing has written is an execution fault, so a program declares its data
+          (<code>DB</code>, <code>DS</code>) and its input ports.</p>
+      </section>
+
+      <section id="machines">
+        <h2>Writing a machine</h2>
+        <p>A machine is one YAML document. Only <code>registers</code> and <code>microcode</code> are required.
+          Numbers are decimal or <code>0x</code> hex (<code>010</code> is ten); unknown keys and duplicate keys are
+          errors, with a hint for likely typos.</p>
+        <pre><code>name: Counter
+description: An 8-bit accumulator with INC and HALT.
+cpu:
+  endianness: BIG        # BIG: the last byte of a register is the least significant
+  ir: IR                 # the register whose contents pick the micro-op list
+  pc: PC                 # optional: for the listing's "running now" marker
+  spaces: {1: Memory}    # optional: address widths in bytes, with names
+registers:
+  - {name: PC, size: 1}
+  - {name: IR, size: 0}  # starts empty and grows as FetchNext appends to it
+  - {name: A, size: 1, init: [0xFE]}
+  - {name: F, size: 1, bits: {0: Z}}
+  - {name: TMP, size: 1, hidden: true}
+flags:
+  - name: Z
+    expr: "!(A.0 | A.1 | A.2 | A.3 | A.4 | A.5 | A.6 | A.7)"
+    target: {reg: F, bit: 0}
+microcode:
+  []:                    # IR empty: fetch the next instruction
+    - {type: FetchNext, pc: PC, ir: IR}
+  0x01:                  # INC A
+    - {type: IncReg, reg: A}
+    - {type: Flag, name: Z}
+    - {type: ClearIR, ir: IR}
+  0xFF:                  # HALT
+    - {type: End}
+memory:
+  - at: 0x00
+    cells: [0x01, 0x01, 0xFF]</code></pre>
+        <dl class="defs">
+          <dt><code>cpu</code></dt><dd><code>endianness</code> (<code>BIG</code>, the default, or <code>LITTLE</code>),
+            <code>ir</code> (default <code>IR</code>), <code>pc</code>, and <code>spaces</code>: one address space
+            per address width, e.g. <code>{2: Memory, 1: I/O ports}</code>. Without <code>spaces</code>, every
+            address must be as wide as each register used as an address.</dd>
+          <dt><code>registers</code></dt><dd><code>name</code>, <code>size</code> in bytes, optional <code>init</code>
+            (bytes in storage order), <code>hidden: true</code> for internal registers, and <code>bits</code> to name
+            single bits for display.</dd>
+          <dt><code>flags</code></dt><dd>Named one-bit formulas; see <a href="#flag-expressions">Flag expressions</a>.</dd>
+          <dt><code>microcode</code></dt><dd>A key is the IR's contents: one byte (<code>0x3E</code>), a list of bytes
+            (<code>[0x01, 0x00]</code>) or <code>[]</code> for the empty IR. Each value is a list of micro-ops.</dd>
+          <dt><code>memory</code></dt><dd>Blocks of <code>at</code> (the first address, as wide as the address
+            registers) and <code>cells</code>, one per address; a list such as <code>[0x80, 0x50]</code> is one
+            multi-byte cell.</dd>
+          <dt><code>assembler</code></dt><dd>Rules that turn assembly into bytes; see
+            <a href="#assembler">The assembler section</a>.</dd>
+        </dl>
+        <h3>How a step works</h3>
+        <p>When no list is in progress, the control unit looks up the list whose key equals the IR's current bytes
+          and starts it. Each step runs one micro-op of that list. When the list ends, the next step looks up a list
+          again, so whatever the list left in IR decides what runs next. An <strong>instruction boundary</strong>
+          is a lookup made while IR is empty; that is where <em>Step instruction</em> stops.</p>
+      </section>
+
+      <section id="microops">
+        <h2>Micro-op reference</h2>
+        <p>These are all the micro-ops the engine has. Each is one YAML map with a <code>type</code> and the fields
+          below; a missing or unknown field, or a register that doesn't exist, is a load error. "Endian-aware"
+          means the register's least significant byte is its last byte (<code>BIG</code>) or its first byte
+          (<code>LITTLE</code>).</p>
+        <div class="tbl-wrap">
+        <table class="tbl ref">
+          <thead><tr><th scope="col">Type</th><th scope="col">Fields</th><th scope="col">What it does</th></tr></thead>
+          <tbody>
+            <tr><th colspan="3" scope="rowgroup">Fetching and control</th></tr>
+            <tr><td><code>FetchNext</code></td><td><code>pc</code>, <code>ir</code></td><td>Appends the whole memory cell at
+              address <code>pc</code> to <code>ir</code>, then adds 1 to <code>pc</code> (endian-aware, wrapping).
+              <code>pc</code> and <code>ir</code> must be different registers.</td></tr>
+            <tr><td><code>ClearIR</code></td><td><code>ir</code></td><td>Resets the register to its declared size, all
+              zero; an IR declared with <code>size: 0</code> becomes empty, so the next lookup fetches.</td></tr>
+            <tr><td><code>Set</code></td><td><code>reg</code>, <code>value</code></td><td>Sets the register to a constant: one
+              byte or a list of bytes, as long as its declared size. A register declared with size 0 (the IR) takes
+              any length, including <code>[]</code>.</td></tr>
+            <tr><td><code>Append</code></td><td><code>reg</code>, <code>src</code></td><td>Appends the bytes of <code>src</code>
+              to <code>reg</code>. With <code>Set IR</code> first, it branches on a value (see
+              <a href="#patterns">patterns</a>).</td></tr>
+            <tr><td><code>Flag</code></td><td><code>name</code></td><td>Evaluates the named flag definition and writes its
+              result into the target bit. Does not move <code>prev</code>.</td></tr>
+            <tr><td><code>End</code></td><td>—</td><td>Halts the CPU for good (Reset starts again).</td></tr>
+            <tr><th colspan="3" scope="rowgroup">Moving data</th></tr>
+            <tr><td><code>Copy</code></td><td><code>dst</code>, <code>src</code>, optional <code>dstAt</code>,
+              <code>srcAt</code>, <code>bytes</code></td><td>Without offsets: <code>dst = src</code>; both must be the
+              same size. With any offset: copies <code>bytes</code> bytes (default: the rest of <code>src</code>) from
+              <code>src[srcAt]</code> to <code>dst[dstAt]</code> in storage order; <code>dst</code> keeps its size.
+              This joins and splits registers, e.g. H and L into a 2-byte address.</td></tr>
+            <tr><td><code>Load</code></td><td><code>addr</code>, <code>dst</code></td><td><code>dst</code> = the memory cell at
+              the address in <code>addr</code>. The cell must be as wide as <code>dst</code>; an address nothing
+              wrote is an execution fault.</td></tr>
+            <tr><td><code>Store</code></td><td><code>addr</code>, <code>src</code></td><td>The memory cell at the address in
+              <code>addr</code> becomes the bytes of <code>src</code>.</td></tr>
+            <tr><th colspan="3" scope="rowgroup">Arithmetic and logic</th></tr>
+            <tr><td><code>IncReg</code>, <code>DecReg</code></td><td><code>reg</code></td><td>Adds or subtracts 1, unsigned,
+              endian-aware, wrapping around.</td></tr>
+            <tr><td><code>Add</code>, <code>Sub</code></td><td><code>r1</code>, <code>r2</code>, optional
+              <code>cin</code></td><td><code>r1 = r1 + r2</code> or <code>r1 = r1 − r2</code>, unsigned, endian-aware,
+              wrapping; same sizes. <code>cin: F.0</code> adds the carry bit (Add) or subtracts it as a borrow
+              (Sub).</td></tr>
+            <tr><td><code>AndReg</code>, <code>OrReg</code>, <code>XorReg</code></td><td><code>r1</code>, <code>r2</code></td>
+              <td><code>r1 = r1 AND / OR / XOR r2</code>, byte by byte; same sizes.</td></tr>
+            <tr><td><code>Shl</code>, <code>Shr</code></td><td><code>reg</code></td><td>Shifts the whole register left or
+              right by one bit (endian-aware), shifting in 0. The bit shifted out is still in <code>prev</code>.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>Carry, overflow, zero and the other flags are not computed by these micro-ops: a machine computes them
+          with <code>Flag</code> micro-ops right after, from <code>prev</code> and the result.</p>
+      </section>
+
+      <section id="flag-expressions">
+        <h2>Flag expressions</h2>
+        <pre><code>flags:
+  - name: CY_add            # carry out of A + TMP
+    expr: "(prev.A.7 &amp; prev.TMP.7) | ((prev.A.7 | prev.TMP.7) &amp; !A.7)"
+    target: {reg: F, bit: 0}</code></pre>
+        <ul>
+          <li>Operands: <code>REG.BIT</code> (bit 0 is the least significant), <code>prev.REG.BIT</code>, and the
+            constants <code>0</code> and <code>1</code>.</li>
+          <li>Operators: <code>!</code> (not), <code>&amp;</code>, <code>|</code> and parentheses.
+            <strong><code>&amp;</code> and <code>|</code> have no precedence: they go strictly left to right</strong>, so
+            <code>1 | 0 &amp; 0</code> is 0. Use parentheses.</li>
+          <li><code>prev</code> is the registers as they were before the last micro-op that wasn't a <code>Flag</code>.
+            Several <code>Flag</code> micro-ops in a row all see the state before the same data micro-op, which is
+            how a carry is found after an <code>Add</code>.</li>
+          <li>Quote every expression: an unquoted value starting with <code>!</code> is a YAML tag.</li>
+          <li>Several definitions may target the same bit (for example separate carry rules for addition and
+            subtraction); each is run by name.</li>
+        </ul>
+      </section>
+
+      <section id="patterns">
+        <h2>Microcode patterns</h2>
+        <h3>Multi-byte instructions</h3>
+        <p>Give each prefix of the instruction a list that fetches one more byte: <code>[]</code> fetches the opcode,
+          <code>0x80</code> fetches again, and <code>[0x80, 0x50]</code> holds the real micro-ops and ends with
+          <code>ClearIR</code>. Or read operands with <code>Load</code> and <code>IncReg</code> of the PC, as the
+          8085 does.</p>
+        <h3>Branching on a value</h3>
+        <p>Put a key into IR and append the value; the next step runs the list for that key. On the 8085, a
+          conditional jump ends its list like this:</p>
+        <pre><code>    - {type: Flag, name: cc_Z}            # COND.0 = Z flag
+    - {type: Set, reg: IR, value: [0x01]}
+    - {type: Append, reg: IR, src: COND}  # IR = [01 00] or [01 01]
+  [0x01, 0x00]:                           # not taken
+    - {type: ClearIR, ir: IR}
+  [0x01, 0x01]:                           # taken: PC = WZ
+    - {type: Copy, dst: PC, src: W, dstAt: 0}
+    - {type: Copy, dst: PC, src: Z, dstAt: 1}
+    - {type: ClearIR, ir: IR}</code></pre>
+        <h3>Routines</h3>
+        <p>To share micro-ops between instructions, keep a return key in a hidden register, branch to the routine's
+          key, and let the routine end with <code>Copy IR ← return register</code>. The 8086 decodes its
+          ModR/M operands this way.</p>
+        <h3>Separate address spaces</h3>
+        <p>Memory matches addresses by their exact bytes, so addresses of different widths never meet. Declare
+          <code>spaces: {2: Memory, 1: I/O ports}</code> and use a 1-byte register as the address of
+          <code>Load</code>/<code>Store</code> for ports.</p>
+      </section>
+
+      <section id="assembler">
+        <h2>The assembler section</h2>
+        <pre><code>assembler:
+  space: 2                    # address width of program memory (bytes)
+  classes:
+    r: {B: 0, C: 1, D: 2, E: 3, H: 4, L: 5, M: 6, A: 7}
+  rules:
+    - "MOV {d:r},{s:r} =&gt; 0b01 d`3 s`3"
+    - "MVI {d:r},{n} =&gt; 0b00 d`3 0b110 n`8"
+    - "JMP {a} =&gt; 0xC3 le(a`16)"</code></pre>
+        <ul>
+          <li>A rule is <code>pattern =&gt; encoding</code>; rules are tried in order and the first whose values fit is
+            used.</li>
+          <li>In a pattern, <code>{name}</code> is any expression and <code>{name:class}</code> one of a class. A name
+            class maps words to numbers; an alternative class is a list of sub-patterns with <code>fields</code>,
+            an optional <code>tail</code> (extra bits after the instruction) and <code>prefix</code> (bits before it).</li>
+          <li>In an encoding, <code>0b0101</code> and <code>0xC3</code> are constants; <code>x`8</code> puts a value in
+            8 bits (<code>`8s</code> signed range, <code>`8u</code> unsigned); <code>le(...)</code> reverses the bytes;
+            <code>$next</code> is the address after the instruction, for relative jumps; <code>m.tail</code> and
+            <code>m.field</code> use an alternative.</li>
+          <li>Optional: <code>cell</code> (bytes per memory cell, default 1) and <code>case: sensitive</code>.</li>
+        </ul>
+      </section>
+
+      <section id="faults">
+        <h2>Faults and halting</h2>
+        <dl class="defs">
+          <dt>Decode fault</dt><dd>No microcode list matches the IR's contents (for example an opcode the machine
+            doesn't define).</dd>
+          <dt>Execution fault</dt><dd>A micro-op failed: reading memory nothing wrote, sizes that don't match, an
+            address of the wrong width.</dd>
+          <dt>Halt</dt><dd><code>End</code> and both kinds of fault halt the CPU for good. <em>Undo</em> steps back to
+            before the fault; <em>Reset</em> starts the program again.</dd>
+        </dl>
+      </section>
+
+      <section id="developing">
+        <h2>Working on the code</h2>
+        <p>The engine is Java 21 (Gradle), in the package <code>sim</code>; the web page is that code compiled to
+          JavaScript with TeaVM. Source: <a href="https://github.com/OpinionatedDeer/SimpleCPUsim">github.com/OpinionatedDeer/SimpleCPUsim</a>.</p>
+        <dl class="defs">
+          <dt><code>make test</code></dt><dd>Every test suite (plain <code>main</code> classes using <code>sim.Check</code>).</dd>
+          <dt><code>make serve</code></dt><dd>Build this site and serve it on <code>http://127.0.0.1:8000</code>.</dd>
+          <dt><code>make parity</code></dt><dd>Check that the Java and the JavaScript builds behave the same (needs Node).</dd>
+          <dt><code>make gen</code></dt><dd>Regenerate <code>config/8085/machine.yaml</code> and
+            <code>config/8086/machine.yaml</code> from <code>tools/gen/</code>. Those files are generated: edit the
+            Python generator, not the YAML.</dd>
+        </dl>
+        <h3>Adding a machine</h3>
+        <ol class="steps">
+          <li>Write the YAML (or a generator in <code>tools/gen/</code> for a big one) in <code>config/&lt;name&gt;/</code>.</li>
+          <li>Add example programs that end with <code>;!</code> expectations, and list the machine and programs in
+            <code>config/index.json</code>; <code>ProgramTest</code> runs them all.</li>
+          <li>For a real CPU, add an independent reference emulator in <code>src/test/java/sim/ref/</code> and a
+            differential test, as for the 8085 and 8086, and write down choices the manuals leave open in
+            <code>docs/cpu/</code>.</li>
+        </ol>
+        <h3>Adding a micro-op</h3>
+        <p>Micro-ops must stay general: anything a particular CPU needs belongs in its YAML. A new one goes in
+          <code>MicroOp.java</code>, in the <code>switch</code> of <code>MicroCodeLoader.buildOp</code> and in
+          <code>MicroCodeLoader.FIELDS</code>; it lists the registers it uses in <code>registers()</code>, gets tests,
+          and is documented in the README and on this page.</p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
