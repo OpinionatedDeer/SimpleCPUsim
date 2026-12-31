@@ -7303,7 +7303,46 @@ microcode:
     - {type: Set, reg: RETK, value: [0xFF, 0x31]}
     - {type: Set, reg: IR, value: [0x63]}
     - {type: Append, reg: IR, src: SEL}
-  [0xFF, 0x31]:       # PUSH r/m16: push it
+  [0xFF, 0x31]:       # PUSH r/m16: branch on the operand (SEL), since PUSH SP is special
+    - {type: Set, reg: IR, value: [0xFF, 0x32]}
+    - {type: Append, reg: IR, src: SEL}
+  [0xFF, 0x32, 0x00]: # PUSH r/m16: push it (AX)
+    - {type: Copy, dst: PV, src: RMW}
+    - {type: Set, reg: RETK, value: [0x68, 0x00]}
+    - {type: Set, reg: IR, value: [0x69, 0x00]}
+  [0xFF, 0x32, 0x01]: # PUSH r/m16: push it (CX)
+    - {type: Copy, dst: PV, src: RMW}
+    - {type: Set, reg: RETK, value: [0x68, 0x00]}
+    - {type: Set, reg: IR, value: [0x69, 0x00]}
+  [0xFF, 0x32, 0x02]: # PUSH r/m16: push it (DX)
+    - {type: Copy, dst: PV, src: RMW}
+    - {type: Set, reg: RETK, value: [0x68, 0x00]}
+    - {type: Set, reg: IR, value: [0x69, 0x00]}
+  [0xFF, 0x32, 0x03]: # PUSH r/m16: push it (BX)
+    - {type: Copy, dst: PV, src: RMW}
+    - {type: Set, reg: RETK, value: [0x68, 0x00]}
+    - {type: Set, reg: IR, value: [0x69, 0x00]}
+  [0xFF, 0x32, 0x04]: # PUSH SP (r/m form): push SP after the decrement
+    - {type: DecReg, reg: SP}
+    - {type: DecReg, reg: SP}
+    - {type: Copy, dst: PV, src: SP}
+    - {type: IncReg, reg: SP}
+    - {type: IncReg, reg: SP}
+    - {type: Set, reg: RETK, value: [0x68, 0x00]}
+    - {type: Set, reg: IR, value: [0x69, 0x00]}
+  [0xFF, 0x32, 0x05]: # PUSH r/m16: push it (BP)
+    - {type: Copy, dst: PV, src: RMW}
+    - {type: Set, reg: RETK, value: [0x68, 0x00]}
+    - {type: Set, reg: IR, value: [0x69, 0x00]}
+  [0xFF, 0x32, 0x06]: # PUSH r/m16: push it (SI)
+    - {type: Copy, dst: PV, src: RMW}
+    - {type: Set, reg: RETK, value: [0x68, 0x00]}
+    - {type: Set, reg: IR, value: [0x69, 0x00]}
+  [0xFF, 0x32, 0x07]: # PUSH r/m16: push it (DI)
+    - {type: Copy, dst: PV, src: RMW}
+    - {type: Set, reg: RETK, value: [0x68, 0x00]}
+    - {type: Set, reg: IR, value: [0x69, 0x00]}
+  [0xFF, 0x32, 0x08]: # PUSH r/m16: push it (memory)
     - {type: Copy, dst: PV, src: RMW}
     - {type: Set, reg: RETK, value: [0x68, 0x00]}
     - {type: Set, reg: IR, value: [0x69, 0x00]}

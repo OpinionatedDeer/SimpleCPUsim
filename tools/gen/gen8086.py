@@ -1020,7 +1020,17 @@ mc((0xFF, 0x28), "JMP m16:16 (far indirect): the operand must be memory", call(R
 mc((0xFF, 0x29), "JMP m16:16: CS:IP = word at EA + 2 : word at EA",
    FAR_PTR + [copy("IP", "W1"), copy("CS", "W2")] + segbase("CSB", "CS") + [FIN])
 mc((0xFF, 0x30), "PUSH r/m16: read r/m", call(R_RDW, "SEL", (0xFF, 0x31)))
-mc((0xFF, 0x31), "PUSH r/m16: push it", [copy("PV", "RMW")] + call_key(PUSH_KEY, FIN_KEY))
+mc((0xFF, 0x31), "PUSH r/m16: branch on the operand (SEL), since PUSH SP is special",
+   [setr("IR", [0xFF, 0x32]), op("Append", reg="IR", src="SEL")])
+for sel in range(9):
+    if sel == 4:
+        # FF /6 with SP, like PUSH SP (54): pushes SP after the decrement, as the 8086 does
+        ops = [dec("SP"), dec("SP"), copy("PV", "SP"), inc("SP"), inc("SP")]
+        text = "PUSH SP (r/m form): push SP after the decrement"
+    else:
+        ops = [copy("PV", "RMW")]
+        text = "PUSH r/m16: push it" + (" (memory)" if sel == 8 else " (%s)" % REG16[sel])
+    mc((0xFF, 0x32, sel), text, ops + call_key(PUSH_KEY, FIN_KEY))
 
 # Every documented opcode has a list; the undocumented ones don't
 UNDOC = {0x0F, 0xC0, 0xC1, 0xC8, 0xC9, 0xD6, 0xF1} | set(range(0x60, 0x70))

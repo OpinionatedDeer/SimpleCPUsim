@@ -59,12 +59,26 @@ All registers are stored high byte first (`cpu.endianness: BIG`): `AX` holds `[A
   **after** the dividing instruction (8086 behaviour). IDIV quotients must be in -127..127 (byte) or
   -32767..32767 (word); -128 / -32768 is a divide error on the 8086. On a divide error the destination
   registers keep their old values.
-- `PUSH SP` pushes the value of SP **after** the decrement (8086 behaviour).
+- `PUSH SP` pushes the value of SP **after** the decrement (8086 behaviour), in both forms (`54` and `FF /6`
+  with SP as the operand). `POP SP` loads the popped word.
 - Shifts and rotates by CL use the whole CL (no masking); a count of 0 changes nothing, flags included.
 - Segment overrides apply to the memory operand and to the source of string instructions (DS:SI); ES:DI in
   string instructions can't be overridden. A BP-based address defaults to SS.
 - **Flags the manual calls undefined** are not compared: the reference lists, per instruction, a mask of the flags
   the manual leaves undefined, and the diff test ignores them. Every other flag must match exactly.
+
+## 3a. Decided after the first run (2026-12-31)
+Both sides were built from sections 1-3; these choices were added when they were compared:
+- DAA/DAS test the **original** AL (> 99H, or CF) for the 60H correction. AAA/AAS adjust AL by 6 and AH by 1
+  separately (8086 form), then AL &= 0FH.
+- REPNE/REPNZ before MOVS/STOS/LODS repeats like REP; only CMPS/SCAS look at ZF.
+- HLT leaves IP pointing after the HLT.
+- The arithmetic flags in the FLAGS copy a divide error pushes are not compared.
+- `cpu.pc` equals CS*16+IP at the end of every instruction (jumps, INT, IRET, far transfers, divide error).
+- Diff-test text: displacements are written `[BX-02H]` / `[BX+05H]`; word immediates have 4 digits; XCHG and
+  TEST with a memory operand put it first (`XCHG [BX], AL`).
+- The 1979 manual marks 82/83 with reg /1 /4 /6 and FF /0 /1 /6 with a register operand as "not used"; this
+  project keeps them documented, as section 3 says.
 
 ## 4. Assembler syntax (the machine's `assembler:` section must accept this; the diff test round-trips it)
 Case-insensitive; spaces don't matter. Numbers in the diff test's text are always hex with an `H` suffix and a
