@@ -39,14 +39,16 @@ it one instruction or one micro-op at a time: the front panel shows the programm
 below, the internal ones the microcode uses (W, Z, TMP, MAR, ...); the listing marks the instruction running;
 memory is grouped into its address spaces (memory and I/O ports); undo and reset work at micro-op level.
 The 8085 itself is only YAML (`config/8085/machine.yaml`: registers, flag formulas, microcode for all 246
-documented opcodes, assembler rules), checked against an independent emulator. The tutorial machines in
+documented opcodes, assembler rules), checked against an independent emulator. So is the 8086
+(`config/8086/machine.yaml`: every documented instruction, segments, REP strings, MUL/DIV loops, interrupts;
+see `docs/cpu/8086.md`). The tutorial machines in
 `config/tutorial/` are small made-up CPUs. The simulator is this Java code compiled to JavaScript with
 TeaVM, so it behaves exactly like the Java version (`make parity` checks that).
 
 Run it locally: `make serve`, then open http://127.0.0.1:8000.
 
 A machine is one YAML document (`cpu`, `registers`, `flags`, `microcode`, `memory`, `assembler`); see
-`config/`, `docs/yaml-format.md` and `docs/cpu/8085.md`. The examples are listed in `config/index.json`.
+`config/`, `docs/yaml-format.md`, `docs/cpu/8085.md` and `docs/cpu/8086.md`. The examples are listed in `config/index.json`.
 
 ---
 
