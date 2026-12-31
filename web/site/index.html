@@ -10,6 +10,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Martian+Mono:wdth,wght@75..112.5,100..800&display=swap">
   <link rel="stylesheet" href="style.css">
+  <script>
+    // Apply the saved theme before the page paints (the switch itself is wired in app.js)
+    try {
+      const t = localStorage.getItem('simplecpusim.theme');
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    } catch (e) { /* storage unavailable */ }
+  </script>
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -18,7 +25,15 @@
       <h1>SimpleCPUsim</h1>
       <p class="tagline">CPUs defined in YAML, run one micro-op at a time.</p>
     </div>
-    <button type="button" id="share" class="quiet">Copy link</button>
+    <div class="top-end">
+      <fieldset class="theme" id="theme">
+        <legend class="visually-hidden">Theme</legend>
+        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+        <label><input type="radio" name="theme" value="auto"><span>Auto</span></label>
+      </fieldset>
+      <button type="button" id="share" class="quiet">Copy link</button>
+    </div>
   </header>
 
   <nav class="setup" aria-label="Choose a machine and a program">

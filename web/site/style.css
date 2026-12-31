@@ -97,6 +97,42 @@
   }
 }
 
+/* Chosen with the theme switch in the header (data-theme on <html>); "auto" follows the system */
+:root[data-theme="dark"] {
+  --paper: #1B1C22;
+  --surface: #23242C;
+  --ink: #ECEDF3;
+  --muted: #A9ACBB;
+  --rule: #363845;
+  --accent: var(--lavender);
+  --accent-ink: #231B3D;
+  --plum: #1C2C34;
+  --plum-ink: #E3F1F6;
+  --plum-muted: #9DBBC8;
+  --plum-rule: #2C424D;
+  --lamp: #7FC3E4;
+  --lamp-off: #24363F;
+  --lamp-edge: #345360;
+  --lamp-glow: rgba(127, 195, 228, 0.35);
+  --inner: #25213A;
+  --inner-rule: #39325A;
+  --inner-lamp: #B7A8E8;
+  --mark: #3A3160;
+  --mark-ink: #EEE8FF;
+  --written: #E8A27E;
+  --written-bg: #3A2A21;
+  --changed: #F4B998;
+  --fault: #F2A7B6;
+  --fault-bg: #3D2128;
+  --ok: #A8DBA0;
+  --focus: #7FC3E4;
+  --pressed: #5A3422;
+  --pressed-ink: #FCE2D4;
+  --setup: #1F2B21;
+  --step-no: #A8DBA0;
+  color-scheme: dark;
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 
 html { -webkit-text-size-adjust: 100%; }
@@ -529,3 +565,13 @@ dialog#definition::backdrop { background: rgba(35, 37, 46, 0.45); }
 .runbar .readout { margin: 0; }
 .internal .reg { padding: 4px 0; }
 .internal .reg-dec, .internal .reg-raw { display: none; }
+
+/* ---------- theme switch ---------- */
+.top-end { display: flex; align-items: center; gap: 10px; }
+.theme { display: inline-flex; margin: 0; padding: 0; min-inline-size: 0; border: 1px solid var(--rule); border-radius: 7px; overflow: hidden; }
+.theme label { position: relative; }
+.theme input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.theme span { display: block; padding: 5px 11px; font-size: 13.5px; font-weight: 600; color: var(--muted); font-variation-settings: "wdth" 88; }
+.theme label + label span { border-left: 1px solid var(--rule); }
+.theme input:checked + span { background: var(--accent); color: var(--accent-ink); }
+.theme input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: -2px; }

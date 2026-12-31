@@ -911,6 +911,24 @@ els.share.addEventListener('click', async () => {
   }
 });
 
+// ---------- theme ----------
+
+const THEME_KEY = 'simplecpusim.theme';
+
+function applyTheme(t) {
+  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;   // auto: follow the system
+  for (const input of document.querySelectorAll('#theme input')) input.checked = input.value === (t || 'auto');
+}
+
+let savedTheme = 'auto';
+try { savedTheme = localStorage.getItem(THEME_KEY) || 'auto'; } catch { /* storage unavailable */ }
+applyTheme(savedTheme);
+document.getElementById('theme').addEventListener('change', e => {
+  applyTheme(e.target.value);
+  try { localStorage.setItem(THEME_KEY, e.target.value); } catch { /* storage unavailable */ }
+});
+
 // ---------- start ----------
 
 async function start() {
